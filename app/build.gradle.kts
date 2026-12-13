@@ -17,6 +17,15 @@ android {
         versionCode = 1
         versionName = "1.0.0"
 
+        val otaPublicKeyB64 = (project.findProperty("OTA_PUBLIC_KEY_B64") as String?)
+            ?: "Tj0rS+VWKDKz83Zp97ZkdGCFY2PO49iuEg4wIagBvA8="
+        val otaManifestUrl = (project.findProperty("OTA_MANIFEST_URL") as String?)
+            ?: "https://raw.githubusercontent.com/clashdev-game/clashdev-cloud/main/manifest.json"
+        buildConfigField("String", "OTA_PUBLIC_KEY_B64", "\"$otaPublicKeyB64\"")
+        buildConfigField("String", "OTA_MANIFEST_URL", "\"$otaManifestUrl\"")
+        buildConfigField("int", "SUPPORTED_SCHEMA_VERSION", "1")
+        buildConfigField("int", "SUPPORTED_ENGINE_VERSION", "1")
+
         externalNativeBuild {
             cmake {
                 arguments += listOf("-DCLASHDEV_BUILD_SHARED=ON")
@@ -98,6 +107,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-process:2.10.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
+    implementation("com.google.crypto.tink:tink-android:1.15.0")
 
     testImplementation("org.junit.jupiter:junit-jupiter-api:5.14.5")
     testRuntimeOnly("org.junit.jupiter:junit-jupiter-engine:5.14.5")
