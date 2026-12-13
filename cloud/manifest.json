@@ -1,0 +1,20 @@
+{
+  "manifest_version": 1,
+  "app_version_code": 1,
+  "app_version_name": "1.0.0",
+  "min_app_version_code": 1,
+  "schema_version": 1,
+  "data_patch_version": 0,
+  "engine_version": 1,
+  "data_files": [
+    {
+      "path": "configs/game_config.json",
+      "sha256": "8da4f63b35c5268d533c1a58ded5604d8b5b616252ae5a39f432391247d35a98"
+    },
+    {
+      "path": "configs/campaign_levels.json",
+      "sha256": "de3f8a2074878f39df3a6bdf5b61149f72700c627e28bb3aee8a4d7591787bff"
+    }
+  ],
+  "asset_packs": []
+}
