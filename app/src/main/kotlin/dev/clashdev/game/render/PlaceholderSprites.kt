@@ -13,6 +13,13 @@ data class PlacementOverlay(
     val valid: Boolean = false,
 )
 
+data class DropFeedbackMarker(
+    val tx: Int,
+    val ty: Int,
+    val valid: Boolean,
+    val createdMs: Long,
+)
+
 /**
  * Procedural isometric placeholder renderer matching SPEC §30.7 and DESIGN.md §7, §9, §11, §13.
  */
@@ -47,30 +54,79 @@ class PlaceholderSprites {
         overlay: PlacementOverlay,
         selectedEntity: RenderEntity?,
         entities: List<RenderEntity> = emptyList(),
+        openGrassOnly: Boolean = false,
+        showDeployBand: Boolean = false,
+        dropFeedbacks: List<DropFeedbackMarker> = emptyList(),
+        nowMs: Long = 0L,
     ) {
-        if (!terrainBuilt) return
+        if (!terrainBuilt && !openGrassOnly) return
         for (y in 0 until 40) {
             for (x in 0 until 40) {
-                val code = terrainCache[y * 40 + x]
+                val code = if (openGrassOnly) TERRAIN_GRASS else terrainCache[y * 40 + x]
                 val checker = ((x + y) and 1) == 0
                 val (r, g, b) = terrainColor(code, checker)
                 drawIsoDiamond(batch, cam, x.toFloat(), y.toFloat(), 1f, 1f, r, g, b, 1f)
+                if (showDeployBand) {
+                    val edgeDist = minOf(x, y, 39 - x, 39 - y)
+                    val walkable = openGrassOnly || (code != TERRAIN_ROCK && code != TERRAIN_WATER)
+                    if (edgeDist <= 1 && walkable) {
+                        drawIsoDiamond(batch, cam, x.toFloat(), y.toFloat(), 1f, 1f, 0.85f, 0.26f, 0.26f, 0.14f)
+                    }
+                }
             }
         }
 
         // Subtle grass grid lines
-        for (i in 4..36) {
-            val sx0 = cam.worldToScreenX(Camera2D.tileToWorldX(i.toFloat(), 4f))
-            val sy0 = cam.worldToScreenY(Camera2D.tileToWorldY(i.toFloat(), 4f))
-            val sx1 = cam.worldToScreenX(Camera2D.tileToWorldX(i.toFloat(), 36f))
-            val sy1 = cam.worldToScreenY(Camera2D.tileToWorldY(i.toFloat(), 36f))
+        val gridMin = if (openGrassOnly) 0 else 4
+        val gridMax = if (openGrassOnly) 40 else 36
+        for (i in gridMin..gridMax) {
+            val sx0 = cam.worldToScreenX(Camera2D.tileToWorldX(i.toFloat(), gridMin.toFloat()))
+            val sy0 = cam.worldToScreenY(Camera2D.tileToWorldY(i.toFloat(), gridMin.toFloat()))
+            val sx1 = cam.worldToScreenX(Camera2D.tileToWorldX(i.toFloat(), gridMax.toFloat()))
+            val sy1 = cam.worldToScreenY(Camera2D.tileToWorldY(i.toFloat(), gridMax.toFloat()))
             batch.drawLine(sx0, sy0, sx1, sy1, 1f, 0.16f, 0.25f, 0.18f, 0.35f)
 
-            val rx0 = cam.worldToScreenX(Camera2D.tileToWorldX(4f, i.toFloat()))
-            val ry0 = cam.worldToScreenY(Camera2D.tileToWorldY(4f, i.toFloat()))
-            val rx1 = cam.worldToScreenX(Camera2D.tileToWorldX(36f, i.toFloat()))
-            val ry1 = cam.worldToScreenY(Camera2D.tileToWorldY(36f, i.toFloat()))
+            val rx0 = cam.worldToScreenX(Camera2D.tileToWorldX(gridMin.toFloat(), i.toFloat()))
+            val ry0 = cam.worldToScreenY(Camera2D.tileToWorldY(gridMin.toFloat(), i.toFloat()))
+            val rx1 = cam.worldToScreenX(Camera2D.tileToWorldX(gridMax.toFloat(), i.toFloat()))
+            val ry1 = cam.worldToScreenY(Camera2D.tileToWorldY(gridMax.toFloat(), i.toFloat()))
             batch.drawLine(rx0, ry0, rx1, ry1, 1f, 0.16f, 0.25f, 0.18f, 0.35f)
+        }
+
+        // Pulsing red dashed deploy perimeter line along inner boundary of outer 2-tile band (DESIGN §12)
+        if (showDeployBand) {
+            val recentInvalid = dropFeedbacks.any { !it.valid && (nowMs - it.createdMs) <= 350L }
+            val alpha = if (recentInvalid) {
+                0.98f
+            } else {
+                0.55f + 0.30f * sin(nowMs / 240.0).toFloat()
+            }
+            val lineW = (if (recentInvalid) 3.5f else 2.2f) * cam.zoom
+            fun drawDashedTileEdge(x0: Float, y0: Float, x1: Float, y1: Float, steps: Int) {
+                for (s in 0 until steps) {
+                    val t0 = s.toFloat() / steps
+                    val t1 = (s + 0.55f) / steps
+                    val ax = x0 + (x1 - x0) * t0
+                    val ay = y0 + (y1 - y0) * t0
+                    val bx = x0 + (x1 - x0) * t1
+                    val by = y0 + (y1 - y0) * t1
+                    batch.drawLine(
+                        cam.worldToScreenX(Camera2D.tileToWorldX(ax, ay)),
+                        cam.worldToScreenY(Camera2D.tileToWorldY(ax, ay)),
+                        cam.worldToScreenX(Camera2D.tileToWorldX(bx, by)),
+                        cam.worldToScreenY(Camera2D.tileToWorldY(bx, by)),
+                        lineW,
+                        0.85f,
+                        0.26f,
+                        0.26f,
+                        alpha,
+                    )
+                }
+            }
+            drawDashedTileEdge(2f, 2f, 38f, 2f, 24)
+            drawDashedTileEdge(38f, 2f, 38f, 38f, 24)
+            drawDashedTileEdge(38f, 38f, 2f, 38f, 24)
+            drawDashedTileEdge(2f, 38f, 2f, 2f, 24)
         }
 
         if (selectedEntity != null) {
@@ -125,6 +181,39 @@ class PlaceholderSprites {
                     0.25f,
                     0.92f,
                 )
+            }
+        }
+
+        // Valid green drop ring (250 ms) / Invalid red ✗ marker (350 ms) (DESIGN §12)
+        for (fb in dropFeedbacks) {
+            val age = nowMs - fb.createdMs
+            val cx = fb.tx + 0.5f
+            val cy = fb.ty + 0.5f
+            if (fb.valid && age in 0..250L) {
+                val frac = age / 250f
+                val rad = (0.35f + frac * 0.55f)
+                val a = (1f - frac).coerceIn(0f, 1f)
+                val sx0 = cam.worldToScreenX(Camera2D.tileToWorldX(cx - rad, cy - rad))
+                val sy0 = cam.worldToScreenY(Camera2D.tileToWorldY(cx - rad, cy - rad))
+                val sx1 = cam.worldToScreenX(Camera2D.tileToWorldX(cx + rad, cy - rad))
+                val sy1 = cam.worldToScreenY(Camera2D.tileToWorldY(cx + rad, cy - rad))
+                val sx2 = cam.worldToScreenX(Camera2D.tileToWorldX(cx + rad, cy + rad))
+                val sy2 = cam.worldToScreenY(Camera2D.tileToWorldY(cx + rad, cy + rad))
+                val sx3 = cam.worldToScreenX(Camera2D.tileToWorldX(cx - rad, cy + rad))
+                val sy3 = cam.worldToScreenY(Camera2D.tileToWorldY(cx - rad, cy + rad))
+                val lw = 2.5f * cam.zoom
+                batch.drawLine(sx0, sy0, sx1, sy1, lw, 0.18f, 0.62f, 0.36f, a)
+                batch.drawLine(sx1, sy1, sx2, sy2, lw, 0.18f, 0.62f, 0.36f, a)
+                batch.drawLine(sx2, sy2, sx3, sy3, lw, 0.18f, 0.62f, 0.36f, a)
+                batch.drawLine(sx3, sy3, sx0, sy0, lw, 0.18f, 0.62f, 0.36f, a)
+            } else if (!fb.valid && age in 0..350L) {
+                val a = (1f - age / 350f).coerceIn(0f, 1f)
+                val sx = cam.worldToScreenX(Camera2D.tileToWorldX(cx, cy))
+                val sy = cam.worldToScreenY(Camera2D.tileToWorldY(cx, cy))
+                val arm = 10f * cam.zoom
+                val lw = 3f * cam.zoom
+                batch.drawLine(sx - arm, sy - arm, sx + arm, sy + arm, lw, 0.85f, 0.26f, 0.26f, a)
+                batch.drawLine(sx + arm, sy - arm, sx - arm, sy + arm, lw, 0.85f, 0.26f, 0.26f, a)
             }
         }
     }
@@ -201,6 +290,15 @@ class PlaceholderSprites {
                     }
                     4 -> {
                         drawIsoDiamond(batch, cam, e.xMt / 1000f - 3f, e.yMt / 1000f - 3f, 6f, 6f, 0.96f, 0.72f, 0.18f, 0.22f)
+                    }
+                    5 -> {
+                        // UNIT_LEVEL_UP golden chevron burst (DESIGN §12)
+                        val lift = (phase * 5f + 14f) * cam.zoom
+                        val cw = 9f * cam.zoom
+                        val ch = 6f * cam.zoom
+                        val lw = 2.5f * cam.zoom
+                        batch.drawLine(sx - cw, sy - lift + ch, sx, sy - lift, lw, 0.96f, 0.72f, 0.18f, 0.95f)
+                        batch.drawLine(sx, sy - lift, sx + cw, sy - lift + ch, lw, 0.96f, 0.72f, 0.18f, 0.95f)
                     }
                     else -> {
                         val s = 7f * cam.zoom

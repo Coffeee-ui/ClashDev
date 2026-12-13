@@ -10,6 +10,7 @@ import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import dev.clashdev.game.data.MapTerrainConfig
 import dev.clashdev.game.engine.EngineHost
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicReference
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
@@ -28,13 +29,22 @@ class IsoRenderer(
 
     private var terrainInitialized = false
     private val overlayRef = AtomicReference(PlacementOverlay())
+    private val dropFeedbacks = ConcurrentLinkedQueue<DropFeedbackMarker>()
     @Volatile
     var selectedEntityNumericId: Int? = null
     @Volatile
     var colorblindMode: Boolean = false
+    @Volatile
+    var campaignOpenGrassMode: Boolean = false
+    @Volatile
+    var showDeployBand: Boolean = false
 
     fun setPlacementOverlay(overlay: PlacementOverlay) {
         overlayRef.set(overlay)
+    }
+
+    fun pushDeployFeedback(tx: Int, ty: Int, valid: Boolean) {
+        dropFeedbacks.add(DropFeedbackMarker(tx, ty, valid, SystemClock.elapsedRealtime()))
     }
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
@@ -76,8 +86,27 @@ class IsoRenderer(
         }
 
         val nowMs = SystemClock.elapsedRealtime()
+        while (true) {
+            val head = dropFeedbacks.peek() ?: break
+            if (nowMs - head.createdMs > 400L) {
+                dropFeedbacks.poll()
+            } else {
+                break
+            }
+        }
+        val fbList = if (dropFeedbacks.isEmpty()) emptyList() else dropFeedbacks.toList()
         batch.begin(camera.viewportWidth, camera.viewportHeight)
-        sprites.drawPass1Terrain(batch, camera, overlayRef.get(), selectedEntity, sortedEntities)
+        sprites.drawPass1Terrain(
+            batch = batch,
+            cam = camera,
+            overlay = overlayRef.get(),
+            selectedEntity = selectedEntity,
+            entities = sortedEntities,
+            openGrassOnly = campaignOpenGrassMode,
+            showDeployBand = showDeployBand,
+            dropFeedbacks = fbList,
+            nowMs = nowMs,
+        )
         for (entity in sortedEntities) {
             sprites.drawPass2Entity(batch, camera, entity, nowMs)
         }
@@ -94,14 +123,36 @@ class GameSurfaceView(
     private val onTapTile: (Int, Int) -> Unit,
     private val onDragTile: (Int, Int) -> Unit,
     private val isDragPlacementActive: () -> Boolean,
+    private val isDeploymentActive: () -> Boolean,
+    private val onDeployTap: (Int, Int) -> Unit,
     private val onDoubleTapTownHall: () -> Unit,
 ) : GLSurfaceView(context) {
     private val scaleDetector: ScaleGestureDetector
     private val gestureDetector: GestureDetector
+    private val dragSlopPx = 8f * context.resources.displayMetrics.density
     private var lastPanX = 0f
     private var lastPanY = 0f
+    private var downX = 0f
+    private var downY = 0f
+    private var downTimeMs = 0L
     private var isPanning = false
     private var isPinching = false
+    private var deployDragActive = false
+    private var holdStreamStarted = false
+    private var movedPastSlop = false
+    private var holdTileX = -1
+    private var holdTileY = -1
+    private var lastDragDeployTile: Pair<Int, Int>? = null
+    private var lastDragDeployMs = 0L
+
+    private val holdDeployRunnable = object : Runnable {
+        override fun run() {
+            if (!isDeploymentActive() || isPinching || movedPastSlop || holdTileX < 0 || holdTileY < 0) return
+            holdStreamStarted = true
+            onDeployTap(holdTileX, holdTileY)
+            postDelayed(this, 150L)
+        }
+    }
 
     init {
         setEGLContextClientVersion(3)
@@ -158,23 +209,64 @@ class GameSurfaceView(
         gestureDetector.onTouchEvent(event)
 
         if (isPinching || event.pointerCount > 1) {
+            removeCallbacks(holdDeployRunnable)
             isPanning = false
+            deployDragActive = false
             return true
         }
 
+        val deployMode = isDeploymentActive()
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 lastPanX = event.x
                 lastPanY = event.y
-                isPanning = true
-                if (isDragPlacementActive()) {
-                    val (tx, ty) = renderer.camera.screenToTile(event.x, event.y)
-                    onDragTile(tx, ty)
+                downX = event.x
+                downY = event.y
+                downTimeMs = event.eventTime
+                movedPastSlop = false
+                holdStreamStarted = false
+                removeCallbacks(holdDeployRunnable)
+
+                val (tx, ty) = renderer.camera.screenToTile(event.x, event.y)
+                if (deployMode) {
+                    val inPerimeterHint = tx in 0..39 && ty in 0..39 &&
+                        minOf(tx, ty, 39 - tx, 39 - ty) <= 1
+                    if (inPerimeterHint) {
+                        isPanning = false
+                        deployDragActive = true
+                        holdTileX = tx
+                        holdTileY = ty
+                        lastDragDeployTile = tx to ty
+                        lastDragDeployMs = event.eventTime
+                        postDelayed(holdDeployRunnable, 200L)
+                    } else {
+                        isPanning = true
+                        deployDragActive = false
+                    }
+                } else {
+                    isPanning = true
+                    deployDragActive = false
+                    if (isDragPlacementActive()) {
+                        onDragTile(tx, ty)
+                    }
                 }
             }
 
             MotionEvent.ACTION_MOVE -> {
-                if (isDragPlacementActive()) {
+                val distSq = (event.x - downX) * (event.x - downX) + (event.y - downY) * (event.y - downY)
+                if (distSq > dragSlopPx * dragSlopPx) {
+                    movedPastSlop = true
+                    removeCallbacks(holdDeployRunnable)
+                }
+                if (deployMode && deployDragActive) {
+                    val (tx, ty) = renderer.camera.screenToTile(event.x, event.y)
+                    val tile = tx to ty
+                    if (movedPastSlop && tile != lastDragDeployTile && event.eventTime - lastDragDeployMs >= 100L) {
+                        lastDragDeployTile = tile
+                        lastDragDeployMs = event.eventTime
+                        onDeployTap(tx, ty)
+                    }
+                } else if (isDragPlacementActive()) {
                     val (tx, ty) = renderer.camera.screenToTile(event.x, event.y)
                     onDragTile(tx, ty)
                 } else if (isPanning) {
@@ -187,12 +279,24 @@ class GameSurfaceView(
             }
 
             MotionEvent.ACTION_UP -> {
+                removeCallbacks(holdDeployRunnable)
+                if (deployMode && !holdStreamStarted && !movedPastSlop && event.eventTime - downTimeMs < 200L) {
+                    val (tx, ty) = renderer.camera.screenToTile(event.x, event.y)
+                    onDeployTap(tx, ty)
+                }
                 isPanning = false
+                deployDragActive = false
+                holdTileX = -1
+                holdTileY = -1
                 performClick()
             }
 
             MotionEvent.ACTION_CANCEL -> {
+                removeCallbacks(holdDeployRunnable)
                 isPanning = false
+                deployDragActive = false
+                holdTileX = -1
+                holdTileY = -1
             }
         }
         return true
