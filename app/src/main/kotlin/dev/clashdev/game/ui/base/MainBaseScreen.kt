@@ -93,12 +93,14 @@ fun MainBaseScreen(
     onAssignWorker: (workerId: String, buildingId: String) -> Unit,
     onUpgradeWorker: (workerId: String) -> Unit,
     raidGraceSec: Int?,
+    lanEnabled: Boolean,
+    lanPeerCount: Int,
+    onOpenLanDrawer: () -> Unit,
     onOpenArmy: () -> Unit,
     onOpenCampaign: () -> Unit,
     onCallRaidEarly: () -> Unit,
     onDefendNow: () -> Unit,
     onOpenSettings: () -> Unit,
-    onDeferredFeatureClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -172,6 +174,24 @@ fun MainBaseScreen(
                             onClick = onCallRaidEarly,
                         )
                     }
+                    StatusBadgePill(
+                        text = if (lanPeerCount > 0) {
+                            stringResource(R.string.lan_pill_nearby_fmt, lanPeerCount)
+                        } else {
+                            stringResource(R.string.lan_pill_idle)
+                        },
+                        borderColor = if (lanPeerCount > 0 || lanEnabled) {
+                            ClashDevColors.accentLan
+                        } else {
+                            ClashDevColors.borderDefault
+                        },
+                        textColor = if (lanPeerCount > 0 || lanEnabled) {
+                            ClashDevColors.accentLan
+                        } else {
+                            ClashDevColors.textSecondary
+                        },
+                        onClick = onOpenLanDrawer,
+                    )
                 }
             }
 

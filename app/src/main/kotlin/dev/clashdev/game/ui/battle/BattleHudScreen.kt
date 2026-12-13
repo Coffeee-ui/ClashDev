@@ -63,6 +63,7 @@ fun BattleHudScreen(
     modifier: Modifier = Modifier,
 ) {
     val isCampaign = battleHud.mode == "campaign"
+    val isLanAttack = battleHud.mode == "lan_attack"
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -90,6 +91,22 @@ fun BattleHudScreen(
                             shape = ClashDevShapes.pill,
                             color = ClashDevColors.surfacePanelTranslucent,
                             border = BorderStroke(ClashDevDimens.strokeThin, ClashDevColors.borderGold),
+                        ) {
+                            StarRatingRow(
+                                stars = battleHud.stars,
+                                modifier = Modifier.padding(horizontal = ClashDevDimens.sm, vertical = ClashDevDimens.xs),
+                            )
+                        }
+                    } else if (isLanAttack) {
+                        StatusBadgePill(
+                            text = stringResource(R.string.lan_attack_title, battleHud.levelName),
+                            borderColor = ClashDevColors.accentLan,
+                            textColor = ClashDevColors.accentLan,
+                        )
+                        Surface(
+                            shape = ClashDevShapes.pill,
+                            color = ClashDevColors.surfacePanelTranslucent,
+                            border = BorderStroke(ClashDevDimens.strokeThin, ClashDevColors.accentLan),
                         ) {
                             StarRatingRow(
                                 stars = battleHud.stars,
@@ -275,14 +292,17 @@ fun ResumeCheckpointDialog(
                     color = ClashDevColors.accentGold,
                 )
                 Text(
-                    text = if (checkpoint.mode == "campaign") {
-                        stringResource(
+                    text = when (checkpoint.mode) {
+                        "campaign" -> stringResource(
                             R.string.campaign_resume_desc,
                             checkpoint.levelId,
                             checkpoint.checkpointTick,
                         )
-                    } else {
-                        stringResource(
+                        "lan_attack" -> stringResource(
+                            R.string.lan_resume_desc,
+                            checkpoint.checkpointTick,
+                        )
+                        else -> stringResource(
                             R.string.battle_resume_desc,
                             checkpoint.waveNumber,
                             checkpoint.checkpointTick,
@@ -348,7 +368,7 @@ fun BattleResultModal(
                         style = ClashDevTheme.typography.displayTitle,
                         color = titleColor,
                     )
-                    if (result.mode == "campaign" && result.levelId > 0) {
+                    if ((result.mode == "campaign" && result.levelId > 0) || result.mode == "lan_attack") {
                         StarRatingRow(stars = result.stars)
                     } else {
                         Text(
@@ -359,7 +379,39 @@ fun BattleResultModal(
                     }
                 }
 
-                if (result.mode == "campaign") {
+                if (result.mode == "lan_attack") {
+                    when {
+                        result.lanConfirmed == null -> {
+                            Text(
+                                text = stringResource(R.string.lan_confirming),
+                                style = ClashDevTheme.typography.bodyRegular,
+                                color = ClashDevColors.accentLan,
+                            )
+                        }
+                        !result.lanConfirmed -> {
+                            Text(
+                                text = stringResource(R.string.lan_unconfirmed),
+                                style = ClashDevTheme.typography.bodyRegular,
+                                color = ClashDevColors.accentDanger,
+                            )
+                        }
+                        result.lanChestCapReached -> {
+                            Text(
+                                text = stringResource(R.string.result_lan_chest_cap),
+                                style = ClashDevTheme.typography.bodyRegular,
+                                color = ClashDevColors.accentAmber,
+                            )
+                        }
+                        result.stars >= 1 -> {
+                            Text(
+                                text = stringResource(R.string.result_lan_chest),
+                                style = ClashDevTheme.typography.sectionHeader,
+                                color = ClashDevColors.accentLan,
+                            )
+                            CostSummaryRow(cost = result.lootGained)
+                        }
+                    }
+                } else if (result.mode == "campaign") {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -499,8 +551,10 @@ fun BattleResultModal(
                 }
 
                 Spacer(modifier = Modifier.height(ClashDevDimens.xs))
+                val continueEnabled = result.mode != "lan_attack" || result.lanConfirmed != null
                 TactilePrimaryButton(
                     text = stringResource(R.string.btn_continue),
+                    enabled = continueEnabled,
                     onClick = onContinue,
                 )
             }

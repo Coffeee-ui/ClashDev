@@ -5,6 +5,7 @@ import android.os.HandlerThread
 import android.os.SystemClock
 import dev.clashdev.game.data.AtomicSaveRepository
 import dev.clashdev.game.data.ConfigRepository
+import dev.clashdev.game.data.LanNetworkConfig
 import dev.clashdev.game.data.MapTerrainConfig
 import dev.clashdev.game.data.SaveClockMeta
 import dev.clashdev.game.data.SaveReadResult
@@ -208,11 +209,18 @@ data class BattleResultUiState(
     val lootGained: CostUi = CostUi(),
     val plunderLost: CostUi = CostUi(),
     val unitFates: List<BattleUnitFateUi> = emptyList(),
+    val defenderId: String = "",
+    val defenderVillageName: String = "",
+    val resultHash: String = "",
+    val lanConfirmed: Boolean? = null,
+    val lanChestCapReached: Boolean = false,
 )
 
 data class CheckpointDeploymentUi(
     val tick: Int,
     val entity: String,
+    val typeId: Int = 0,
+    val level: Int = 1,
     val xMt: Int,
     val yMt: Int,
 )
@@ -224,10 +232,40 @@ data class BattleCheckpointData(
     val waveNumber: Int,
     val callEarly: Boolean,
     val levelId: Int = 0,
+    val snapshotJson: String? = null,
     val deployments: List<CheckpointDeploymentUi> = emptyList(),
     val rallyTicks: List<Int>,
     val checkpointTick: Int,
     val startedEpochMs: Long,
+)
+
+data class LanMetaUiState(
+    val playerId: String = "",
+    val chiefName: String = "",
+    val villageName: String = "",
+    val crestId: String = "shield_01",
+    val thLevel: Int = 1,
+    val bdsScore: Int = 0,
+    val shieldUntilEpochMs: Long = 0L,
+    val lanEnabled: Boolean = false,
+    val protoVer: Int = 1,
+    val engineVer: Int = 1,
+    val schemaVer: Int = 1,
+    val cfgHash: String = "",
+    val cfgHash8: String = "",
+    val chestsClaimed24h: Int = 0,
+    val chestDailyCap: Int = 5,
+    val deployableCount: Int = 0,
+    val peerCooldowns: Map<String, Long> = emptyMap(),
+)
+
+data class LanVisitLoaded(
+    val playerId: String,
+    val chiefName: String,
+    val villageName: String,
+    val crestId: String,
+    val thLevel: Int,
+    val bds: Int,
 )
 
 data class CampaignUnitSummaryUi(
@@ -529,17 +567,50 @@ class EngineHost(
     private val _deployFeedback = MutableStateFlow<DeployFeedbackUi?>(null)
     val deployFeedback: StateFlow<DeployFeedbackUi?> = _deployFeedback.asStateFlow()
 
+    private val _lanConfig = MutableStateFlow(LanNetworkConfig())
+    val lanConfig: StateFlow<LanNetworkConfig> = _lanConfig.asStateFlow()
+
+    private val _emotes = MutableStateFlow<List<String>>(emptyList())
+    val emotes: StateFlow<List<String>> = _emotes.asStateFlow()
+
+    private val _lanMeta = MutableStateFlow(LanMetaUiState())
+    val lanMeta: StateFlow<LanMetaUiState> = _lanMeta.asStateFlow()
+
+    data class LanBattleCompletionInfo(
+        val battleId: String,
+        val attackerId: String,
+        val defenderId: String,
+        val seed: String,
+        val endTick: Int,
+        val stars: Int,
+        val destructionPct: Int,
+        val deployments: List<CheckpointDeploymentUi>,
+        val rallyTicks: List<Int>,
+        val resultHash: String,
+        val peerHost: String?,
+        val peerPort: Int,
+    )
+
     private var activeBattleId: String = ""
     private var activeBattleSeed: String = "0"
     private var activeBattleWave: Int = 1
     private var activeCampaignLevelId: Int = 0
     private var activeBattleCallEarly: Boolean = false
     private var activeBattleStartEpochMs: Long = 0L
+    private var activeLanSnapshotJson: String? = null
+    private var activeLanPeerHost: String? = null
+    private var activeLanPeerPort: Int = 0
+    private var activeLanVillageName: String = ""
     private var activeRallyTicks = mutableListOf<Int>()
     private var activeDeployments = mutableListOf<CheckpointDeploymentUi>()
     private var checkpointWriteTickCounter: Int = 0
     private var raidGraceTickAccum: Int = 0
     private var deployFeedbackSeq: Long = 0L
+    private var lanBattleCompletionHandler: ((LanBattleCompletionInfo) -> Unit)? = null
+
+    fun setLanBattleCompletionHandler(handler: (LanBattleCompletionInfo) -> Unit) {
+        lanBattleCompletionHandler = handler
+    }
 
     private val tickRunnable = object : Runnable {
         override fun run() {
@@ -551,27 +622,26 @@ class EngineHost(
                             NativeEngine.advance(nativeHandle, TICK_MS)
                             refreshHudAndQueue()
                             refreshArmyAndBarracks()
+                            refreshLanMeta()
                             refreshSelectedBuildingIfAny()
                             captureRenderSnapshot()
                             tickRaidGraceCountdown()
                         }
                     }
 
-                    GameSessionMode.RAID, GameSessionMode.CAMPAIGN -> {
+                    GameSessionMode.RAID, GameSessionMode.CAMPAIGN, GameSessionMode.LAN_ATTACK -> {
                         if (!_battlePaused.value && _battleResult.value == null) {
                             val steps = if (_battleSpeed2x.value) 2 else 1
                             val evJson = NativeEngine.battleStep(nativeHandle, steps)
                             refreshHudAndQueue()
-                            if (session.mode == GameSessionMode.CAMPAIGN) {
+                            if (session.mode == GameSessionMode.CAMPAIGN || session.mode == GameSessionMode.LAN_ATTACK) {
                                 refreshBattleCards()
                             }
                             captureRenderSnapshot()
                             checkpointWriteTickCounter += steps
                             val ended = hasBattleEndedEvent(evJson) || (_battleHud.value?.ended == true)
                             if (ended) {
-                                val resJson = NativeEngine.battleResult(nativeHandle)
-                                _battleResult.value = parseBattleResult(resJson)
-                                saveRepo.deleteBattleCheckpoint()
+                                onBattleEndedInternal()
                             } else if (checkpointWriteTickCounter >= CHECKPOINT_INTERVAL_TICKS) {
                                 checkpointWriteTickCounter = 0
                                 writeBattleCheckpointInternal()
@@ -579,7 +649,7 @@ class EngineHost(
                         }
                     }
 
-                    else -> {}
+                    GameSessionMode.LAN_VISIT -> {}
                 }
             }
             simHandler.postDelayed(this, TICK_MS)
@@ -608,6 +678,8 @@ class EngineHost(
             val loaded = configRepo.load()
             maxOfflineSec = loaded.offlineMaxProcessSec
             _terrain.value = loaded.terrain
+            _lanConfig.value = loaded.lan
+            _emotes.value = loaded.emotes
 
             if (nativeHandle != 0L) {
                 NativeEngine.destroy(nativeHandle)
@@ -725,13 +797,13 @@ class EngineHost(
                         )
                     }
                     is EngineCommand.UseHeroRally -> {
-                        _battleHud.value?.let { activeRallyTicks.add(it.tick) }
+                        val dObj = runCatching { Json.parseToJsonElement(data).jsonObject }.getOrNull()
+                        val rTick = dObj?.get("tick")?.jsonPrimitive?.intOrNull ?: (_battleHud.value?.tick ?: 0)
+                        activeRallyTicks.add(rTick)
                     }
                     is EngineCommand.Retreat -> {
-                        val resJson = NativeEngine.battleResult(nativeHandle)
-                        _battleResult.value = parseBattleResult(resJson)
+                        onBattleEndedInternal()
                         _battlePaused.value = false
-                        saveRepo.deleteBattleCheckpoint()
                     }
                     is EngineCommand.CommitBattle -> {
                         exitBattleSession()
@@ -836,7 +908,9 @@ class EngineHost(
     fun setBattlePaused(paused: Boolean) {
         simHandler.post {
             _battlePaused.value = paused
-            val inBattle = session.mode == GameSessionMode.RAID || session.mode == GameSessionMode.CAMPAIGN
+            val inBattle = session.mode == GameSessionMode.RAID ||
+                session.mode == GameSessionMode.CAMPAIGN ||
+                session.mode == GameSessionMode.LAN_ATTACK
             if (paused && inBattle && _battleResult.value == null) {
                 writeBattleCheckpointInternal()
             }
@@ -845,7 +919,9 @@ class EngineHost(
 
     fun onActivityPause() {
         simHandler.post {
-            val inBattle = session.mode == GameSessionMode.RAID || session.mode == GameSessionMode.CAMPAIGN
+            val inBattle = session.mode == GameSessionMode.RAID ||
+                session.mode == GameSessionMode.CAMPAIGN ||
+                session.mode == GameSessionMode.LAN_ATTACK
             if (isEngineReady && nativeHandle != 0L && inBattle && _battleResult.value == null) {
                 _battlePaused.value = true
                 writeBattleCheckpointInternal()
@@ -902,7 +978,9 @@ class EngineHost(
 
     fun deploySelectedCardAtTile(tx: Int, ty: Int) {
         simHandler.post {
-            if (!isEngineReady || nativeHandle == 0L || session.mode != GameSessionMode.CAMPAIGN) return@post
+            val canDeployMode = session.mode == GameSessionMode.CAMPAIGN ||
+                session.mode == GameSessionMode.LAN_ATTACK
+            if (!isEngineReady || nativeHandle == 0L || !canDeployMode) return@post
             if (_battlePaused.value || _battleResult.value != null) return@post
             val cards = _battleCards.value
             val selectedKey = _selectedBattleCardKey.value
@@ -919,9 +997,11 @@ class EngineHost(
             val obj = runCatching { Json.parseToJsonElement(rawReply).jsonObject }.getOrNull()
             val ok = obj?.get("ok")?.jsonPrimitive?.booleanOrNull ?: false
             if (ok) {
-                val tick = obj["data"]?.jsonObject?.get("tick")?.jsonPrimitive?.intOrNull
-                    ?: (_battleHud.value?.tick ?: 0)
-                activeDeployments.add(CheckpointDeploymentUi(tick, unitId, xMt, yMt))
+                val dObj = obj["data"]?.jsonObject
+                val tick = dObj?.get("tick")?.jsonPrimitive?.intOrNull ?: (_battleHud.value?.tick ?: 0)
+                val typeId = dObj?.get("type_id")?.jsonPrimitive?.intOrNull ?: chosen.typeId
+                val level = dObj?.get("level")?.jsonPrimitive?.intOrNull ?: chosen.level
+                activeDeployments.add(CheckpointDeploymentUi(tick, unitId, typeId, level, xMt, yMt))
                 _deployFeedback.value = DeployFeedbackUi(tx, ty, valid = true, seq = ++deployFeedbackSeq)
                 refreshBattleCards()
                 val updatedCard = _battleCards.value.firstOrNull { it.key == chosen.key }
@@ -958,6 +1038,250 @@ class EngineHost(
         }
     }
 
+    suspend fun buildSnapshotBytes(): ByteArray {
+        val deferred = CompletableDeferred<ByteArray>()
+        simHandler.post {
+            if (!isEngineReady || nativeHandle == 0L) {
+                deferred.complete(ByteArray(0))
+            } else {
+                deferred.complete(NativeEngine.buildSnapshot(nativeHandle))
+            }
+        }
+        return deferred.await()
+    }
+
+    suspend fun verifyIncomingLanResult(snapshotJson: String, resultJson: String): Boolean {
+        val deferred = CompletableDeferred<Boolean>()
+        simHandler.post {
+            if (!isEngineReady || nativeHandle == 0L) {
+                deferred.complete(false)
+            } else {
+                deferred.complete(NativeEngine.verifyLanResult(nativeHandle, snapshotJson, resultJson))
+            }
+        }
+        return deferred.await()
+    }
+
+    suspend fun prepareVisitSnapshot(snapshotJson: String): LanVisitLoaded? {
+        val deferred = CompletableDeferred<LanVisitLoaded?>()
+        simHandler.post {
+            if (!isEngineReady || nativeHandle == 0L || session.mode != GameSessionMode.BASE) {
+                deferred.complete(null)
+                return@post
+            }
+            val args = buildJsonObject { put("validate_snapshot", snapshotJson) }.toString()
+            val raw = NativeEngine.query(nativeHandle, "lan_snapshot_meta", args)
+            val obj = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull()
+            if (obj == null || obj["valid"]?.jsonPrimitive?.booleanOrNull != true) {
+                deferred.complete(null)
+                return@post
+            }
+            val buildingsArr = obj["buildings"]?.jsonArray ?: JsonArray(emptyList())
+            val defendersArr = obj["defenders"]?.jsonArray ?: JsonArray(emptyList())
+            val heroEl = obj["hero"]
+            val hasHero = heroEl != null && heroEl.toString() != "null"
+
+            val total = buildingsArr.size + defendersArr.size + if (hasHero) 1 else 0
+            val maxRecs = (RENDER_BUFFER_CAPACITY - 16) / 32
+            val count = minOf(total, maxRecs)
+            val bytes = ByteArray(16 + count * 32)
+            val bb = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+            bb.putInt(0x43445242)
+            bb.putInt(1)
+            bb.putInt(count)
+            bb.putInt(0)
+
+            var written = 0
+            fun putRecord(
+                id: Int,
+                kind: Int,
+                typeId: Int,
+                xMt: Int,
+                yMt: Int,
+                w: Int,
+                h: Int,
+                hpBp: Int,
+                level: Int,
+                flags: Int,
+            ) {
+                if (written >= count) return
+                val base = 16 + written * 32
+                bb.putInt(base + 0, id)
+                bb.putShort(base + 4, kind.toShort())
+                bb.putShort(base + 6, typeId.toShort())
+                bb.putInt(base + 8, xMt)
+                bb.putInt(base + 12, yMt)
+                bb.putShort(base + 16, w.toShort())
+                bb.putShort(base + 18, h.toShort())
+                bb.putShort(base + 20, hpBp.toShort())
+                bytes[base + 22] = level.toByte()
+                bytes[base + 23] = 1.toByte()
+                bytes[base + 24] = 0.toByte()
+                bytes[base + 25] = 0.toByte()
+                bb.putShort(base + 26, flags.toShort())
+                bb.putInt(base + 28, 0)
+                written++
+            }
+
+            for (el in buildingsArr) {
+                val b = el.jsonObject
+                putRecord(
+                    id = b["id"]?.jsonPrimitive?.intOrNull ?: 0,
+                    kind = 1,
+                    typeId = b["type_id"]?.jsonPrimitive?.intOrNull ?: 0,
+                    xMt = (b["grid_x"]?.jsonPrimitive?.intOrNull ?: 0) * 1000,
+                    yMt = (b["grid_y"]?.jsonPrimitive?.intOrNull ?: 0) * 1000,
+                    w = b["w"]?.jsonPrimitive?.intOrNull ?: 1,
+                    h = b["h"]?.jsonPrimitive?.intOrNull ?: 1,
+                    hpBp = 10000,
+                    level = b["level"]?.jsonPrimitive?.intOrNull ?: 1,
+                    flags = 0,
+                )
+            }
+            if (hasHero) {
+                val h = heroEl.jsonObject
+                putRecord(
+                    id = h["id"]?.jsonPrimitive?.intOrNull ?: 1000,
+                    kind = 2,
+                    typeId = h["type_id"]?.jsonPrimitive?.intOrNull ?: 1,
+                    xMt = h["x_mt"]?.jsonPrimitive?.intOrNull ?: 18500,
+                    yMt = h["y_mt"]?.jsonPrimitive?.intOrNull ?: 15500,
+                    w = 1,
+                    h = 1,
+                    hpBp = h["hp_bp"]?.jsonPrimitive?.intOrNull ?: 10000,
+                    level = h["level"]?.jsonPrimitive?.intOrNull ?: 1,
+                    flags = 8,
+                )
+            }
+            for (el in defendersArr) {
+                val d = el.jsonObject
+                putRecord(
+                    id = d["id"]?.jsonPrimitive?.intOrNull ?: 1001,
+                    kind = 2,
+                    typeId = d["type_id"]?.jsonPrimitive?.intOrNull ?: 2,
+                    xMt = d["x_mt"]?.jsonPrimitive?.intOrNull ?: 18500,
+                    yMt = d["y_mt"]?.jsonPrimitive?.intOrNull ?: 15500,
+                    w = 1,
+                    h = 1,
+                    hpBp = d["hp_bp"]?.jsonPrimitive?.intOrNull ?: 10000,
+                    level = d["level"]?.jsonPrimitive?.intOrNull ?: 1,
+                    flags = 0,
+                )
+            }
+
+            session.mode = GameSessionMode.LAN_VISIT
+            _sessionMode.value = GameSessionMode.LAN_VISIT
+            selectedBuildingId = null
+            _selectedBuilding.value = null
+            latestRenderSnapshot.set(
+                RenderSnapshot(
+                    bytes = bytes,
+                    byteLength = 16 + written * 32,
+                    entityCount = written,
+                    updatedElapsedMs = SystemClock.elapsedRealtime(),
+                ),
+            )
+            deferred.complete(
+                LanVisitLoaded(
+                    playerId = obj["player_id"]?.jsonPrimitive?.content ?: "",
+                    chiefName = obj["chief_name"]?.jsonPrimitive?.content ?: "",
+                    villageName = obj["village_name"]?.jsonPrimitive?.content ?: "",
+                    crestId = obj["crest_id"]?.jsonPrimitive?.content ?: "shield_01",
+                    thLevel = obj["th_level"]?.jsonPrimitive?.intOrNull ?: 1,
+                    bds = obj["bds"]?.jsonPrimitive?.intOrNull ?: 0,
+                ),
+            )
+        }
+        return deferred.await()
+    }
+
+    fun exitVisitSession() {
+        simHandler.post {
+            if (session.mode == GameSessionMode.LAN_VISIT) {
+                session.mode = GameSessionMode.BASE
+                _sessionMode.value = GameSessionMode.BASE
+                refreshAllStates()
+            }
+        }
+    }
+
+    suspend fun startLanAttack(
+        snapshotJson: String,
+        peerHost: String,
+        peerPort: Int,
+        peerVillageName: String,
+    ): EngineResult {
+        val deferred = CompletableDeferred<EngineResult>()
+        simHandler.post {
+            if (!isEngineReady || nativeHandle == 0L || session.mode != GameSessionMode.BASE) {
+                deferred.complete(EngineResult(false, "ERR_WRONG_STATE"))
+                return@post
+            }
+            val seedU64 = kotlin.random.Random.nextLong().toULong().toString()
+            val rawReply = NativeEngine.execute(
+                nativeHandle,
+                EngineCommand.BattleBeginLan(snapshotJson, seedU64, clock.wallMs()).toJsonString(),
+            )
+            val obj = runCatching { Json.parseToJsonElement(rawReply).jsonObject }.getOrNull()
+            val ok = obj?.get("ok")?.jsonPrimitive?.booleanOrNull ?: false
+            val code = obj?.get("code")?.jsonPrimitive?.content ?: "ERR_INTERNAL"
+            val dObj = obj?.get("data")?.jsonObject
+            if (ok && dObj != null) {
+                activeLanSnapshotJson = snapshotJson
+                activeLanPeerHost = peerHost
+                activeLanPeerPort = peerPort
+                activeLanVillageName = dObj["defender_village_name"]?.jsonPrimitive?.content ?: peerVillageName
+                enterBattleSession(
+                    mode = GameSessionMode.LAN_ATTACK,
+                    battleId = dObj["battle_id"]?.jsonPrimitive?.content ?: "",
+                    seed = dObj["seed"]?.jsonPrimitive?.content ?: seedU64,
+                    waveNum = 0,
+                    levelId = 0,
+                    callEarly = false,
+                )
+                refreshAllStates()
+            } else {
+                _lastErrorCode.value = code
+            }
+            deferred.complete(EngineResult(ok, code, dObj?.toString() ?: "{}"))
+        }
+        return deferred.await()
+    }
+
+    fun applyLanResultAck(
+        battleId: String,
+        defenderId: String,
+        stars: Int,
+        accepted: Boolean,
+        shieldUntilEpochMs: Long,
+    ) {
+        simHandler.post {
+            if (!isEngineReady || nativeHandle == 0L) return@post
+            val rawReply = NativeEngine.execute(
+                nativeHandle,
+                EngineCommand.LanResultApplied(
+                    accepted = accepted,
+                    battleId = battleId,
+                    shieldUntilEpochMs = shieldUntilEpochMs,
+                    role = "attacker",
+                    defenderId = defenderId,
+                    stars = stars,
+                    epochMs = clock.wallMs(),
+                ).toJsonString(),
+            )
+            val obj = runCatching { Json.parseToJsonElement(rawReply).jsonObject }.getOrNull()
+            val dObj = obj?.get("data")?.jsonObject
+            val capReached = dObj?.get("cap_reached")?.jsonPrimitive?.booleanOrNull ?: false
+            val chest = parseCost(dObj?.get("chest")?.jsonObject)
+            _battleResult.value = _battleResult.value?.copy(
+                lootGained = chest,
+                lanConfirmed = accepted,
+                lanChestCapReached = capReached,
+            )
+            refreshAllStates()
+        }
+    }
+
     fun resumePendingCheckpoint() {
         simHandler.post {
             val cp = _pendingCheckpoint.value ?: return@post
@@ -966,11 +1290,22 @@ class EngineHost(
                 saveRepo.deleteBattleCheckpoint()
                 return@post
             }
-            val isCampaign = cp.mode == "campaign"
-            val startCmd = when {
-                isCampaign -> EngineCommand.BattleBeginCampaign(cp.levelId, cp.startedEpochMs)
-                cp.callEarly -> EngineCommand.CallRaidEarly
-                else -> EngineCommand.StartRaid
+            val targetMode = when (cp.mode) {
+                "campaign" -> GameSessionMode.CAMPAIGN
+                "lan_attack" -> GameSessionMode.LAN_ATTACK
+                else -> GameSessionMode.RAID
+            }
+            val startCmd = when (targetMode) {
+                GameSessionMode.CAMPAIGN -> EngineCommand.BattleBeginCampaign(cp.levelId, cp.startedEpochMs)
+                GameSessionMode.LAN_ATTACK -> {
+                    val snap = cp.snapshotJson
+                    if (snap.isNullOrEmpty()) {
+                        saveRepo.deleteBattleCheckpoint()
+                        return@post
+                    }
+                    EngineCommand.BattleBeginLan(snap, cp.seed, cp.startedEpochMs, cp.battleId)
+                }
+                else -> if (cp.callEarly) EngineCommand.CallRaidEarly else EngineCommand.StartRaid
             }
             val rawReply = NativeEngine.execute(nativeHandle, startCmd.toJsonString())
             val obj = runCatching { Json.parseToJsonElement(rawReply).jsonObject }.getOrNull()
@@ -981,8 +1316,14 @@ class EngineHost(
                 return@post
             }
             val dObj = obj["data"]?.jsonObject
+            if (targetMode == GameSessionMode.LAN_ATTACK) {
+                activeLanSnapshotJson = cp.snapshotJson
+                activeLanPeerHost = null
+                activeLanPeerPort = 0
+                activeLanVillageName = dObj?.get("defender_village_name")?.jsonPrimitive?.content ?: ""
+            }
             enterBattleSession(
-                mode = if (isCampaign) GameSessionMode.CAMPAIGN else GameSessionMode.RAID,
+                mode = targetMode,
                 battleId = dObj?.get("battle_id")?.jsonPrimitive?.content ?: cp.battleId,
                 seed = dObj?.get("seed")?.jsonPrimitive?.content ?: cp.seed,
                 waveNum = cp.waveNumber,
@@ -1006,8 +1347,7 @@ class EngineHost(
                 }
                 val evJson = NativeEngine.battleStep(nativeHandle, 1)
                 if (hasBattleEndedEvent(evJson)) {
-                    _battleResult.value = parseBattleResult(NativeEngine.battleResult(nativeHandle))
-                    saveRepo.deleteBattleCheckpoint()
+                    onBattleEndedInternal()
                     break
                 }
             }
@@ -1022,23 +1362,29 @@ class EngineHost(
             saveRepo.deleteBattleCheckpoint()
             if (cp == null || !isEngineReady || nativeHandle == 0L) return@post
             val isCampaign = cp.mode == "campaign"
+            val isLan = cp.mode == "lan_attack"
             val startCmd = when {
                 isCampaign -> EngineCommand.BattleBeginCampaign(cp.levelId, cp.startedEpochMs)
+                isLan && !cp.snapshotJson.isNullOrEmpty() ->
+                    EngineCommand.BattleBeginLan(cp.snapshotJson, cp.seed, cp.startedEpochMs, cp.battleId)
+                isLan -> null
                 cp.callEarly -> EngineCommand.CallRaidEarly
                 else -> EngineCommand.StartRaid
             }
-            val rawReply = NativeEngine.execute(nativeHandle, startCmd.toJsonString())
-            val ok = runCatching { Json.parseToJsonElement(rawReply).jsonObject["ok"]?.jsonPrimitive?.booleanOrNull }
-                .getOrNull() ?: false
-            if (ok) {
-                if (isCampaign) {
-                    for (d in cp.deployments) {
-                        NativeEngine.execute(nativeHandle, EngineCommand.DeployUnit(d.entity, d.xMt, d.yMt).toJsonString())
+            if (startCmd != null) {
+                val rawReply = NativeEngine.execute(nativeHandle, startCmd.toJsonString())
+                val ok = runCatching { Json.parseToJsonElement(rawReply).jsonObject["ok"]?.jsonPrimitive?.booleanOrNull }
+                    .getOrNull() ?: false
+                if (ok) {
+                    if (isCampaign || isLan) {
+                        for (d in cp.deployments) {
+                            NativeEngine.execute(nativeHandle, EngineCommand.DeployUnit(d.entity, d.xMt, d.yMt).toJsonString())
+                        }
                     }
+                    NativeEngine.execute(nativeHandle, EngineCommand.Retreat.toJsonString())
+                    NativeEngine.execute(nativeHandle, EngineCommand.CommitBattle(clock.wallMs()).toJsonString())
+                    saveNowInternal()
                 }
-                NativeEngine.execute(nativeHandle, EngineCommand.Retreat.toJsonString())
-                NativeEngine.execute(nativeHandle, EngineCommand.CommitBattle(clock.wallMs()).toJsonString())
-                saveNowInternal()
             }
             exitBattleSession()
             refreshAllStates()
@@ -1104,11 +1450,13 @@ class EngineHost(
             isForeground = false
             stopLoops()
             if (isEngineReady && nativeHandle != 0L) {
-                val inBattle = session.mode == GameSessionMode.RAID || session.mode == GameSessionMode.CAMPAIGN
+                val inBattle = session.mode == GameSessionMode.RAID ||
+                    session.mode == GameSessionMode.CAMPAIGN ||
+                    session.mode == GameSessionMode.LAN_ATTACK
                 if (inBattle && _battleResult.value == null) {
                     _battlePaused.value = true
                     writeBattleCheckpointInternal()
-                } else {
+                } else if (session.mode == GameSessionMode.BASE) {
                     lastPauseClockMeta = SaveClockMeta(
                         lastSavedEpochMs = clock.wallMs(),
                         lastElapsedRealtimeMs = clock.elapsedRealtimeMs(),
@@ -1174,8 +1522,47 @@ class EngineHost(
         refreshBattleCards()
         refreshBuildMenu()
         refreshSettings()
+        refreshLanMeta()
         refreshSelectedBuildingIfAny()
         captureRenderSnapshot()
+    }
+
+    private fun refreshLanMeta() {
+        if (nativeHandle == 0L || !isEngineReady) return
+        val args = buildJsonObject { put("epoch_ms", clock.wallMs()) }.toString()
+        parseLanMeta(NativeEngine.query(nativeHandle, "lan_snapshot_meta", args))?.let {
+            _lanMeta.value = it
+        }
+    }
+
+    private fun onBattleEndedInternal() {
+        val resJson = NativeEngine.battleResult(nativeHandle)
+        val parsed = parseBattleResult(resJson)
+        _battleResult.value = parsed
+        saveRepo.deleteBattleCheckpoint()
+        if (session.mode == GameSessionMode.LAN_ATTACK && parsed != null) {
+            val handler = lanBattleCompletionHandler
+            if (handler != null) {
+                handler(
+                    LanBattleCompletionInfo(
+                        battleId = parsed.battleId,
+                        attackerId = _lanMeta.value.playerId,
+                        defenderId = parsed.defenderId,
+                        seed = activeBattleSeed,
+                        endTick = parsed.ticks,
+                        stars = parsed.stars,
+                        destructionPct = parsed.destructionPct,
+                        deployments = activeDeployments.toList(),
+                        rallyTicks = activeRallyTicks.toList(),
+                        resultHash = parsed.resultHash,
+                        peerHost = activeLanPeerHost,
+                        peerPort = activeLanPeerPort,
+                    ),
+                )
+            } else {
+                applyLanResultAck(parsed.battleId, parsed.defenderId, parsed.stars, false, 0L)
+            }
+        }
     }
 
     private fun refreshCampaignMapInternal() {
@@ -1304,7 +1691,7 @@ class EngineHost(
         activeDeployments.clear()
         _selectedBattleCardKey.value = null
         checkpointWriteTickCounter = 0
-        if (mode == GameSessionMode.CAMPAIGN) {
+        if (mode == GameSessionMode.CAMPAIGN || mode == GameSessionMode.LAN_ATTACK) {
             refreshBattleCards()
         } else {
             _battleCards.value = emptyList()
@@ -1325,6 +1712,10 @@ class EngineHost(
         _raidGraceSec.value = null
         raidGraceTickAccum = 0
         activeCampaignLevelId = 0
+        activeLanSnapshotJson = null
+        activeLanPeerHost = null
+        activeLanPeerPort = 0
+        activeLanVillageName = ""
         activeRallyTicks.clear()
         activeDeployments.clear()
         saveNowInternal()
@@ -1332,7 +1723,11 @@ class EngineHost(
 
     private fun writeBattleCheckpointInternal() {
         val tick = _battleHud.value?.tick ?: 0
-        val modeStr = if (session.mode == GameSessionMode.CAMPAIGN) "campaign" else "raid"
+        val modeStr = when (session.mode) {
+            GameSessionMode.CAMPAIGN -> "campaign"
+            GameSessionMode.LAN_ATTACK -> "lan_attack"
+            else -> "raid"
+        }
         val json = buildJsonObject {
             put("battle_id", activeBattleId)
             put("mode", modeStr)
@@ -1344,6 +1739,11 @@ class EngineHost(
             } else {
                 put("level_id", kotlinx.serialization.json.JsonNull)
             }
+            if (session.mode == GameSessionMode.LAN_ATTACK && !activeLanSnapshotJson.isNullOrEmpty()) {
+                put("snapshot", activeLanSnapshotJson)
+            } else {
+                put("snapshot", kotlinx.serialization.json.JsonNull)
+            }
             put(
                 "deployments",
                 buildJsonArray {
@@ -1352,6 +1752,8 @@ class EngineHost(
                             buildJsonObject {
                                 put("tick", d.tick)
                                 put("entity", d.entity)
+                                put("type_id", d.typeId)
+                                put("level", d.level)
                                 put("x_mt", d.xMt)
                                 put("y_mt", d.yMt)
                             },
@@ -1693,6 +2095,36 @@ class EngineHost(
             lootGained = parseCost(obj["loot_gained"]?.jsonObject),
             plunderLost = parseCost(obj["plunder_lost"]?.jsonObject),
             unitFates = fates,
+            defenderId = obj["defender_id"]?.jsonPrimitive?.content ?: "",
+            defenderVillageName = obj["defender_village_name"]?.jsonPrimitive?.content ?: "",
+            resultHash = obj["result_hash"]?.jsonPrimitive?.content ?: "",
+        )
+    }
+
+    private fun parseLanMeta(raw: String): LanMetaUiState? {
+        val obj = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull() ?: return null
+        val pid = obj["player_id"]?.jsonPrimitive?.content ?: return null
+        val cdMap = obj["peer_cooldowns"]?.jsonObject?.entries?.associate { (k, v) ->
+            k to (v.jsonPrimitive.longOrNull ?: 0L)
+        } ?: emptyMap()
+        return LanMetaUiState(
+            playerId = pid,
+            chiefName = obj["chief_name"]?.jsonPrimitive?.content ?: "",
+            villageName = obj["village_name"]?.jsonPrimitive?.content ?: "",
+            crestId = obj["crest_id"]?.jsonPrimitive?.content ?: "shield_01",
+            thLevel = obj["th_level"]?.jsonPrimitive?.intOrNull ?: 1,
+            bdsScore = obj["bds_score"]?.jsonPrimitive?.intOrNull ?: 0,
+            shieldUntilEpochMs = obj["shield_until_epoch"]?.jsonPrimitive?.longOrNull ?: 0L,
+            lanEnabled = obj["lan_enabled"]?.jsonPrimitive?.booleanOrNull ?: false,
+            protoVer = obj["proto_ver"]?.jsonPrimitive?.intOrNull ?: 1,
+            engineVer = obj["engine_ver"]?.jsonPrimitive?.intOrNull ?: 1,
+            schemaVer = obj["schema_ver"]?.jsonPrimitive?.intOrNull ?: 1,
+            cfgHash = obj["cfg_hash"]?.jsonPrimitive?.content ?: "",
+            cfgHash8 = obj["cfg_hash8"]?.jsonPrimitive?.content ?: "",
+            chestsClaimed24h = obj["chests_claimed_24h"]?.jsonPrimitive?.intOrNull ?: 0,
+            chestDailyCap = obj["chest_daily_cap"]?.jsonPrimitive?.intOrNull ?: 5,
+            deployableCount = obj["deployable_count"]?.jsonPrimitive?.intOrNull ?: 0,
+            peerCooldowns = cdMap,
         )
     }
 
@@ -1700,11 +2132,15 @@ class EngineHost(
         val obj = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull() ?: return null
         val battleId = obj["battle_id"]?.jsonPrimitive?.content ?: return null
         val rallyTicks = obj["rally_ticks"]?.jsonArray?.mapNotNull { it.jsonPrimitive.intOrNull } ?: emptyList()
+        val snapEl = obj["snapshot"]
+        val snapStr = if (snapEl == null || snapEl.toString() == "null") null else snapEl.jsonPrimitive.content
         val deployments = obj["deployments"]?.jsonArray?.mapNotNull { el ->
             val d = el.jsonObject
             CheckpointDeploymentUi(
                 tick = d["tick"]?.jsonPrimitive?.intOrNull ?: 0,
                 entity = d["entity"]?.jsonPrimitive?.content ?: return@mapNotNull null,
+                typeId = d["type_id"]?.jsonPrimitive?.intOrNull ?: 0,
+                level = d["level"]?.jsonPrimitive?.intOrNull ?: 1,
                 xMt = d["x_mt"]?.jsonPrimitive?.intOrNull ?: 500,
                 yMt = d["y_mt"]?.jsonPrimitive?.intOrNull ?: 500,
             )
@@ -1716,6 +2152,7 @@ class EngineHost(
             waveNumber = obj["wave_number"]?.jsonPrimitive?.intOrNull ?: 1,
             callEarly = obj["call_early"]?.jsonPrimitive?.booleanOrNull ?: false,
             levelId = obj["level_id"]?.jsonPrimitive?.intOrNull ?: 0,
+            snapshotJson = snapStr,
             deployments = deployments,
             rallyTicks = rallyTicks,
             checkpointTick = obj["checkpoint_tick"]?.jsonPrimitive?.intOrNull ?: 0,

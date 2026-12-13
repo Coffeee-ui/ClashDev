@@ -1,13 +1,18 @@
 package dev.clashdev.game
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -25,6 +30,8 @@ import androidx.core.view.WindowInsetsControllerCompat
 import dev.clashdev.game.engine.BootState
 import dev.clashdev.game.engine.EngineCommand
 import dev.clashdev.game.engine.PlacementCheckUi
+import dev.clashdev.game.lan.LanDiscovery
+import dev.clashdev.game.lan.LanNoticeKind
 import dev.clashdev.game.render.GameSurfaceView
 import dev.clashdev.game.render.IsoRenderer
 import dev.clashdev.game.render.PlacementOverlay
@@ -41,6 +48,9 @@ import dev.clashdev.game.ui.battle.PausedBattleDialog
 import dev.clashdev.game.ui.battle.ResumeCheckpointDialog
 import dev.clashdev.game.ui.campaign.CampaignMapScreen
 import dev.clashdev.game.ui.components.errorStringRes
+import dev.clashdev.game.ui.lan.LanDrawer
+import dev.clashdev.game.ui.lan.VisitOverlay
+import dev.clashdev.game.ui.loading.CompactSpinnerOverlay
 import dev.clashdev.game.ui.loading.SplashLoaderScreen
 import dev.clashdev.game.ui.onboarding.ChiefRegistrationModal
 import dev.clashdev.game.ui.theme.ClashDevTheme
@@ -50,6 +60,19 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     private lateinit var isoRenderer: IsoRenderer
     private var lastBackPressMs: Long = 0L
+    private var pendingEnableLanOnPermission: Boolean = false
+
+    private val lanPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            val lanSvc = (application as? ClashDevApp)?.lanService ?: return@registerForActivityResult
+            lanSvc.onPermissionResult(granted)
+            if (granted && pendingEnableLanOnPermission) {
+                pendingEnableLanOnPermission = false
+                lanSvc.setLanEnabled(true)
+            } else {
+                pendingEnableLanOnPermission = false
+            }
+        }
 
     override fun onPause() {
         super.onPause()
@@ -62,6 +85,7 @@ class MainActivity : ComponentActivity() {
 
         val app = application as ClashDevApp
         val engineHost = app.engineHost
+        val lanService = app.lanService
         isoRenderer = IsoRenderer(engineHost)
 
         setContent {
@@ -87,6 +111,14 @@ class MainActivity : ComponentActivity() {
             val battleCards by engineHost.battleCards.collectAsState()
             val selectedBattleCardKey by engineHost.selectedBattleCardKey.collectAsState()
             val deployFeedback by engineHost.deployFeedback.collectAsState()
+            val lanMeta by engineHost.lanMeta.collectAsState()
+            val emotes by engineHost.emotes.collectAsState()
+            val lanPeers by lanService.peers.collectAsState()
+            val connectingVillage by lanService.connectingVillage.collectAsState()
+            val visitState by lanService.visitState.collectAsState()
+            val lanNotice by lanService.notice.collectAsState()
+            val lanPermissionDenied by lanService.permissionDenied.collectAsState()
+            val incomingEmoteToast by lanService.incomingEmoteToast.collectAsState()
 
             val scope = rememberCoroutineScope()
             val context = LocalContext.current
@@ -98,22 +130,46 @@ class MainActivity : ComponentActivity() {
             var showBuildingInfo by remember { mutableStateOf(false) }
             var showArmyScreen by remember { mutableStateOf(false) }
             var showCampaignMap by remember { mutableStateOf(false) }
+            var showLanDrawer by remember { mutableStateOf(false) }
             var returnToCampaignOnCommit by remember { mutableStateOf(false) }
             var showSettings by remember { mutableStateOf(false) }
             var placementMode by remember { mutableStateOf<ActivePlacementMode>(ActivePlacementMode.None) }
             var registrationError by remember { mutableStateOf<String?>(null) }
+
+            fun setLanEnabledWithPermission(enabled: Boolean) {
+                if (enabled && lanService.needsLocalNetworkPermission()) {
+                    pendingEnableLanOnPermission = true
+                    lanPermissionLauncher.launch(LanDiscovery.LOCAL_NETWORK_PERMISSION)
+                } else {
+                    lanService.setLanEnabled(enabled)
+                }
+            }
 
             LaunchedEffect(selectedBuilding, settings.colorblind) {
                 isoRenderer.colorblindMode = settings.colorblind
                 isoRenderer.selectedEntityNumericId = selectedBuilding?.id?.substringAfterLast('_')?.toIntOrNull()
             }
 
+            LaunchedEffect(showLanDrawer) {
+                lanService.onDrawerVisibilityChanged(showLanDrawer)
+            }
+            DisposableEffect(Unit) {
+                onDispose {
+                    lanService.onDrawerVisibilityChanged(false)
+                }
+            }
+
             LaunchedEffect(sessionMode) {
                 val isCampaign = sessionMode == GameSessionMode.CAMPAIGN
+                val isLanAttack = sessionMode == GameSessionMode.LAN_ATTACK
+                val isVisit = sessionMode == GameSessionMode.LAN_VISIT
                 isoRenderer.campaignOpenGrassMode = isCampaign
-                isoRenderer.showDeployBand = isCampaign
-                if (isCampaign) {
+                isoRenderer.showDeployBand = isCampaign || isLanAttack
+                if (isCampaign || isLanAttack || isVisit) {
                     isoRenderer.camera.focusTile(20f, 20f)
+                    showLanDrawer = false
+                }
+                if (isCampaign) {
                     showCampaignMap = false
                     returnToCampaignOnCommit = true
                 }
@@ -122,6 +178,19 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(deployFeedback) {
                 deployFeedback?.let { fb ->
                     isoRenderer.pushDeployFeedback(fb.tx, fb.ty, fb.valid)
+                }
+            }
+
+            LaunchedEffect(lanNotice) {
+                if (lanNotice != null) {
+                    delay(2600L)
+                    lanService.clearNotice()
+                }
+            }
+
+            LaunchedEffect(incomingEmoteToast, sessionMode) {
+                if (!incomingEmoteToast.isNullOrEmpty() && sessionMode == GameSessionMode.BASE) {
+                    Toast.makeText(context, incomingEmoteToast, Toast.LENGTH_SHORT).show()
                 }
             }
 
@@ -158,7 +227,18 @@ class MainActivity : ComponentActivity() {
                 this,
                 object : OnBackPressedCallback(true) {
                     override fun handleOnBackPressed() {
-                        if (sessionMode == GameSessionMode.RAID || sessionMode == GameSessionMode.CAMPAIGN) {
+                        if (connectingVillage != null) {
+                            lanService.cancelConnect()
+                            return
+                        }
+                        if (sessionMode == GameSessionMode.LAN_VISIT) {
+                            lanService.leaveVisit()
+                            return
+                        }
+                        if (sessionMode == GameSessionMode.RAID ||
+                            sessionMode == GameSessionMode.CAMPAIGN ||
+                            sessionMode == GameSessionMode.LAN_ATTACK
+                        ) {
                             if (battleResult == null) {
                                 engineHost.setBattlePaused(!battlePaused)
                             }
@@ -166,6 +246,7 @@ class MainActivity : ComponentActivity() {
                         }
                         when {
                             showSettings -> showSettings = false
+                            showLanDrawer -> showLanDrawer = false
                             showCampaignMap -> showCampaignMap = false
                             showArmyScreen -> showArmyScreen = false
                             showQueueDrawer -> showQueueDrawer = false
@@ -263,7 +344,7 @@ class MainActivity : ComponentActivity() {
                                         pm is ActivePlacementMode.PlacingBuilding && pm.item.type == "wall"
                                 },
                                 isDeploymentActive = {
-                                    sessionMode == GameSessionMode.CAMPAIGN &&
+                                    (sessionMode == GameSessionMode.CAMPAIGN || sessionMode == GameSessionMode.LAN_ATTACK) &&
                                         battleHud?.canDeploy == true &&
                                         !battlePaused &&
                                         battleResult == null
@@ -301,14 +382,19 @@ class MainActivity : ComponentActivity() {
                                 errorMessage = registrationError,
                                 onFoundVillage = { chief, village, crest, lan ->
                                     scope.launch {
+                                        val needsPerm = lan && lanService.needsLocalNetworkPermission()
                                         val res = engineHost.execute(
-                                            EngineCommand.NewGame(chief, village, crest, lan),
+                                            EngineCommand.NewGame(chief, village, crest, lan && !needsPerm),
                                         )
                                         if (!res.ok) {
                                             registrationError = getString(errorStringRes(res.code))
                                         } else {
                                             registrationError = null
                                             isoRenderer.camera.focusTile(20f, 20f)
+                                            if (needsPerm) {
+                                                pendingEnableLanOnPermission = true
+                                                lanPermissionLauncher.launch(LanDiscovery.LOCAL_NETWORK_PERMISSION)
+                                            }
                                         }
                                     }
                                 },
@@ -316,10 +402,32 @@ class MainActivity : ComponentActivity() {
                         }
 
                         BootState.Ready -> {
-                            val errText = lastErrorCode?.let { getString(errorStringRes(it)) }
+                            val errText = lanNotice?.let { kind ->
+                                when (kind) {
+                                    LanNoticeKind.VERSION_MISMATCH -> getString(R.string.lan_version_mismatch)
+                                    LanNoticeKind.SHIELDED -> getString(R.string.lan_notice_shielded)
+                                    LanNoticeKind.COOLDOWN -> getString(R.string.lan_notice_cooldown)
+                                    LanNoticeKind.BUSY -> getString(R.string.lan_notice_busy)
+                                    LanNoticeKind.DISABLED -> getString(R.string.lan_notice_disabled)
+                                    LanNoticeKind.SNAPSHOT_INVALID -> getString(R.string.err_snapshot_invalid)
+                                    LanNoticeKind.NO_TROOPS -> getString(R.string.lan_no_troops)
+                                    LanNoticeKind.CONNECTION_FAILED -> getString(R.string.lan_notice_connect_failed)
+                                    LanNoticeKind.PERMISSION_DENIED -> getString(R.string.lan_permission_rationale)
+                                }
+                            } ?: lastErrorCode?.let { getString(errorStringRes(it)) }
                             val activeBattleHud = battleHud
-                            val inBattle = sessionMode == GameSessionMode.RAID || sessionMode == GameSessionMode.CAMPAIGN
-                            if (inBattle && activeBattleHud != null) {
+                            val activeVisitState = visitState
+                            val inBattle = sessionMode == GameSessionMode.RAID ||
+                                sessionMode == GameSessionMode.CAMPAIGN ||
+                                sessionMode == GameSessionMode.LAN_ATTACK
+                            if (sessionMode == GameSessionMode.LAN_VISIT && activeVisitState != null) {
+                                VisitOverlay(
+                                    visitState = activeVisitState,
+                                    emotes = emotes,
+                                    onSendEmote = { lanService.sendEmote(it) },
+                                    onLeave = { lanService.leaveVisit() },
+                                )
+                            } else if (inBattle && activeBattleHud != null) {
                                 BattleHudScreen(
                                     battleHud = activeBattleHud,
                                     battleCards = battleCards,
@@ -455,12 +563,23 @@ class MainActivity : ComponentActivity() {
                                         scope.launch { engineHost.execute(EngineCommand.UpgradeWorker(wid)) }
                                     },
                                     raidGraceSec = raidGraceSec,
+                                    lanEnabled = lanMeta.lanEnabled,
+                                    lanPeerCount = lanPeers.size,
+                                    onOpenLanDrawer = {
+                                        showLanDrawer = true
+                                        showBuildMenu = false
+                                        showQueueDrawer = false
+                                        showBuildingInfo = false
+                                        showArmyScreen = false
+                                        showCampaignMap = false
+                                    },
                                     onOpenArmy = {
                                         showArmyScreen = true
                                         showCampaignMap = false
                                         showBuildMenu = false
                                         showQueueDrawer = false
                                         showBuildingInfo = false
+                                        showLanDrawer = false
                                     },
                                     onOpenCampaign = {
                                         engineHost.refreshCampaignMap()
@@ -469,19 +588,13 @@ class MainActivity : ComponentActivity() {
                                         showBuildMenu = false
                                         showQueueDrawer = false
                                         showBuildingInfo = false
+                                        showLanDrawer = false
                                     },
                                     onCallRaidEarly = {
                                         scope.launch { engineHost.execute(EngineCommand.CallRaidEarly) }
                                     },
                                     onDefendNow = { engineHost.defendNow() },
                                     onOpenSettings = { showSettings = true },
-                                    onDeferredFeatureClick = {
-                                        Toast.makeText(
-                                            context,
-                                            resources.getString(R.string.phase_later_notice),
-                                            Toast.LENGTH_SHORT,
-                                        ).show()
-                                    },
                                 )
 
                                 if (showArmyScreen) {
@@ -529,12 +642,41 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }
 
+                                if (showLanDrawer) {
+                                    LanDrawer(
+                                        meta = lanMeta,
+                                        peers = lanPeers,
+                                        permissionDenied = lanPermissionDenied,
+                                        onToggleLan = { enabled -> setLanEnabledWithPermission(enabled) },
+                                        onOpenPermissionSettings = {
+                                            val intent = Intent(
+                                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                                Uri.fromParts("package", context.packageName, null),
+                                            )
+                                            context.startActivity(intent)
+                                        },
+                                        onVisitPeer = { host, port, name ->
+                                            showLanDrawer = false
+                                            lanService.visitPeer(host, port, name)
+                                        },
+                                        onAttackPeer = { host, port, name ->
+                                            showLanDrawer = false
+                                            lanService.attackPeer(host, port, name)
+                                        },
+                                        onClose = { showLanDrawer = false },
+                                    )
+                                }
+
                                 if (showSettings) {
                                     SettingsDialog(
                                         settings = settings,
                                         onSetSetting = { key, value ->
-                                            scope.launch {
-                                                engineHost.execute(EngineCommand.SetSetting(key, value))
+                                            if (key == "lan_enabled" && value is Boolean) {
+                                                setLanEnabledWithPermission(value)
+                                            } else {
+                                                scope.launch {
+                                                    engineHost.execute(EngineCommand.SetSetting(key, value))
+                                                }
                                             }
                                         },
                                         onClose = { showSettings = false },
@@ -558,6 +700,14 @@ class MainActivity : ComponentActivity() {
                                         onDismiss = { engineHost.dismissWelcomeBack() },
                                     )
                                 }
+                            }
+
+                            val spinnerTarget = connectingVillage
+                            if (!spinnerTarget.isNullOrEmpty()) {
+                                CompactSpinnerOverlay(
+                                    villageName = spinnerTarget,
+                                    onCancel = { lanService.cancelConnect() },
+                                )
                             }
                         }
                     }

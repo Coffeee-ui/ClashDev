@@ -5,12 +5,13 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import dev.clashdev.game.data.AtomicSaveRepository
 import dev.clashdev.game.data.ConfigRepository
 import dev.clashdev.game.engine.EngineHost
+import dev.clashdev.game.lan.LanService
 import dev.clashdev.game.session.GameSession
 import dev.clashdev.game.session.LifecycleCoordinator
 import dev.clashdev.game.util.AndroidClock
 
 /**
- * Application root wiring core repositories, lifecycle observer, and single-thread EngineHost (SPEC §29.2).
+ * Application root wiring core repositories, lifecycle observer, LAN service, and single-thread EngineHost (SPEC §29.2).
  */
 class ClashDevApp : Application() {
     lateinit var configRepository: ConfigRepository
@@ -21,19 +22,27 @@ class ClashDevApp : Application() {
         private set
     lateinit var engineHost: EngineHost
         private set
+    lateinit var lanService: LanService
+        private set
 
     override fun onCreate() {
         super.onCreate()
+        val clock = AndroidClock(this)
         configRepository = ConfigRepository(this)
         saveRepository = AtomicSaveRepository(filesDir)
         gameSession = GameSession()
         engineHost = EngineHost(
             configRepo = configRepository,
             saveRepo = saveRepository,
-            clock = AndroidClock(this),
+            clock = clock,
             session = gameSession,
         )
-        ProcessLifecycleOwner.get().lifecycle.addObserver(LifecycleCoordinator(engineHost))
+        lanService = LanService(
+            context = this,
+            engineHost = engineHost,
+            clock = clock,
+        )
+        ProcessLifecycleOwner.get().lifecycle.addObserver(LifecycleCoordinator(engineHost, lanService))
         engineHost.boot()
     }
 }
