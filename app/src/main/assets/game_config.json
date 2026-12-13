@@ -1,0 +1,1355 @@
+{
+ "schema_version": 1,
+ "data_patch_version": 0,
+ "version": "1.1.0",
+ "engine_min_version": 1,
+ "constants": {
+  "tick_hz": 20,
+  "tick_ms": 50,
+  "map_w": 40,
+  "map_h": 40,
+  "raid_interval_sec": 1200,
+  "call_early_after_sec": 300,
+  "call_early_loot_bp": 11500,
+  "raid_grace_after_modal_sec": 20,
+  "raid_duration_cap_sec": 240,
+  "battle_duration_sec": 180,
+  "welcome_back_min_sec": 60,
+  "offline_max_process_sec": 2592000,
+  "march_back_sec": 30,
+  "builder_dispatch_delay_sec": 2,
+  "cancel_refund_queued_pct": 100,
+  "cancel_refund_active_pct": 75,
+  "instant_finish": {
+   "build_sec_per_gold": 300,
+   "train_sec_per_gold": 240,
+   "hero_sec_per_gold": 120,
+   "min_gold": 1
+  },
+  "heal": {
+   "full_heal_sec": 120,
+   "food_pct_of_train_food": 20
+  },
+  "plunder": {
+   "stock_pct": 10,
+   "max_hours_of_production": 2,
+   "applies_to": [
+    "wood",
+    "stone",
+    "food"
+   ]
+  },
+  "raid_loot_minutes_of_production": {
+   "normal": 10,
+   "boss": 30
+  },
+  "wave": {
+   "mid_share_pct": {
+    "goblin_raider": 35,
+    "goblin_slinger": 20,
+    "dire_wolf": 20,
+    "orc_brute": 25
+   },
+   "floor_per_th": 250,
+   "ceil_per_th": 900,
+   "wall_score_cap_per_th": 300,
+   "spawn_interval_ticks": 4,
+   "spawn_edges": {
+    "N": {
+     "x": [
+      14,
+      25
+     ],
+     "y": [
+      0,
+      0
+     ]
+    },
+    "E": {
+     "x": [
+      39,
+      39
+     ],
+     "y": [
+      6,
+      17
+     ]
+    },
+    "W": {
+     "x": [
+      0,
+      0
+     ],
+     "y": [
+      27,
+      34
+     ]
+    }
+   }
+  },
+  "ai": {
+   "aggro_tiles": 7,
+   "leash_tiles": 12,
+   "retarget_ticks": 10,
+   "repath_ticks": 20,
+   "campaign_wake_tiles": 10
+  },
+  "xp": {
+   "dmg_bp": 1500,
+   "tank_bp": 1000,
+   "kill_base": 15,
+   "survival_base": 40,
+   "retreat_mult_bp": 2500,
+   "win_mult_bp": 10000
+  },
+  "campaign": {
+   "star1_pct_loot": 20,
+   "star2_pct_loot": 50,
+   "star3_pct_loot": 100,
+   "replay_loot_bp": 3500,
+   "replay_star_fraction_bp": {
+    "0": 0,
+    "1": 4000,
+    "2": 7000,
+    "3": 10000
+   },
+   "replay_fatigue_bp": [
+    10000,
+    6000,
+    3500,
+    1500
+   ],
+   "replay_window_sec": 3600
+  },
+  "lan": {
+   "snapshot_max_compressed_bytes": 15360,
+   "snapshot_max_raw_bytes": 65536,
+   "shield_sec": 900,
+   "peer_cooldown_sec": 3600,
+   "chest_daily_cap": 5,
+   "chest_minutes_of_production": 10,
+   "chest_gold_per_star": 2,
+   "connect_timeout_ms": 5000,
+   "read_timeout_ms": 5000,
+   "result_ack_timeout_ms": 5000
+  },
+  "worker": {
+   "hire_cost": {
+    "farmer": {
+     "food": 50
+    },
+    "fisherman": {
+     "food": 50
+    },
+    "gold_miner": {
+     "food": 120,
+     "gold": 5
+    }
+   },
+   "upgrade_food_base": 90,
+   "upgrade_time_base_sec": 45,
+   "max_concurrent_upgrades": 2
+  },
+  "barracks": {
+   "housing_base": 12,
+   "housing_per_level": 6,
+   "queue_base": 4,
+   "train_speedup_bp_per_level": 500
+  },
+  "builder_hut_cost_n_scaling_bp": 16500
+ },
+ "tables": {
+  "hp_scale_bp": [
+   10000,
+   11800,
+   13924,
+   16430,
+   19388,
+   22878,
+   26996,
+   31855,
+   37589,
+   44355,
+   52338,
+   61759
+  ],
+  "dmg_scale_bp": [
+   10000,
+   11600,
+   13456,
+   15609,
+   18106,
+   21003,
+   24364,
+   28262,
+   32784,
+   38030,
+   44114,
+   51173
+  ],
+  "wall_hp_scale_bp": [
+   10000,
+   12500,
+   15625,
+   19531,
+   24414,
+   30518,
+   38147,
+   47684,
+   59605,
+   74506,
+   93132,
+   116415
+  ],
+  "bds_defense_bp": [
+   10000,
+   12000,
+   14400,
+   17280,
+   20736,
+   24883,
+   29860,
+   35832,
+   42998,
+   51598,
+   61917,
+   74301
+  ],
+  "bds_wall_bp": [
+   10000,
+   11500,
+   13225,
+   15209,
+   17490,
+   20114,
+   23131,
+   26600,
+   30590,
+   35179,
+   40456,
+   46524
+  ],
+  "bds_unit_bp": [
+   10000,
+   11800,
+   13924,
+   16430,
+   19388,
+   22878,
+   26996,
+   31855,
+   37589,
+   44355,
+   52338,
+   61759
+  ],
+  "bds_hero_bp": [
+   10000,
+   12200,
+   14884,
+   18158,
+   22153,
+   27027,
+   32973,
+   40227,
+   49077,
+   59874,
+   73046,
+   89117
+  ],
+  "cost_scale_bp": [
+   10000,
+   16500,
+   27225,
+   44921,
+   74120,
+   122298,
+   201792,
+   332957,
+   549378,
+   906474
+  ],
+  "time_scale_milli": [
+   1000,
+   3482,
+   7225,
+   12126,
+   18119,
+   25158,
+   33203,
+   42224,
+   52196,
+   63096
+  ],
+  "xp_next": [
+   100,
+   314,
+   613,
+   985,
+   1423,
+   1923,
+   2480,
+   3091,
+   3754,
+   4467,
+   5228
+  ],
+  "builder_speed_bp": [
+   10000,
+   17654,
+   24617,
+   31167,
+   37424,
+   43459
+  ]
+ },
+ "economy": {
+  "offline_full_cap_sec": 43200,
+  "offline_overflow_cap_sec": 43200,
+  "offline_overflow_rate": 0.25,
+  "builder_speed_exponent": 0.82,
+  "base_rates_per_hour": {
+   "woodcutter": 120,
+   "miner": 100,
+   "farm": 150,
+   "fishing_port": 180,
+   "ancient_gold_mine_per_miner": 12
+  },
+  "level_bonus_bp_per_level": {
+   "building": 2500,
+   "worker": 1500,
+   "gold_miner": 2000,
+   "gold_mine": 1000
+  },
+  "forest_edge_bonus_bp": 12000
+ },
+ "starter": {
+  "resources": {
+   "wood": 500,
+   "stone": 400,
+   "food": 500,
+   "gold": 50
+  },
+  "buildings": [
+   [
+    "town_hall",
+    18,
+    18
+   ],
+   [
+    "builder_hut",
+    22,
+    14
+   ],
+   [
+    "farm",
+    12,
+    22
+   ],
+   [
+    "woodcutter",
+    14,
+    4
+   ],
+   [
+    "barracks",
+    24,
+    22
+   ]
+  ],
+  "ancient_gold_mine": {
+   "x": 4,
+   "y": 32,
+   "state": "ruined"
+  },
+  "army": {
+   "swordsman": 3,
+   "archer": 2
+  },
+  "workers": [
+   [
+    "farmer",
+    1,
+    "farm"
+   ]
+  ],
+  "tutorial_free_archer_tower": true
+ },
+ "town_hall_limits": {
+  "1": {
+   "builder_hut": 1,
+   "wall": 15,
+   "barracks": 1,
+   "farm": 1,
+   "fishing_port": 1,
+   "woodcutter": 1,
+   "miner": 1,
+   "archer_tower": 1,
+   "cannon": 0,
+   "mortar": 0,
+   "gold_mine_cap": 0,
+   "queue_slots": 1,
+   "max_unit_lv": 3
+  },
+  "2": {
+   "builder_hut": 2,
+   "wall": 30,
+   "barracks": 1,
+   "farm": 2,
+   "fishing_port": 1,
+   "woodcutter": 2,
+   "miner": 2,
+   "archer_tower": 2,
+   "cannon": 1,
+   "mortar": 0,
+   "gold_mine_cap": 2,
+   "queue_slots": 2,
+   "max_unit_lv": 4
+  },
+  "3": {
+   "builder_hut": 3,
+   "wall": 50,
+   "barracks": 2,
+   "farm": 3,
+   "fishing_port": 2,
+   "woodcutter": 3,
+   "miner": 2,
+   "archer_tower": 2,
+   "cannon": 2,
+   "mortar": 1,
+   "gold_mine_cap": 3,
+   "queue_slots": 3,
+   "max_unit_lv": 5
+  },
+  "4": {
+   "builder_hut": 4,
+   "wall": 75,
+   "barracks": 2,
+   "farm": 4,
+   "fishing_port": 2,
+   "woodcutter": 3,
+   "miner": 3,
+   "archer_tower": 3,
+   "cannon": 2,
+   "mortar": 1,
+   "gold_mine_cap": 4,
+   "queue_slots": 4,
+   "max_unit_lv": 6
+  },
+  "5": {
+   "builder_hut": 5,
+   "wall": 100,
+   "barracks": 2,
+   "farm": 5,
+   "fishing_port": 3,
+   "woodcutter": 4,
+   "miner": 4,
+   "archer_tower": 4,
+   "cannon": 3,
+   "mortar": 2,
+   "gold_mine_cap": 5,
+   "queue_slots": 5,
+   "max_unit_lv": 7
+  }
+ },
+ "buildings": {
+  "town_hall": {
+   "type_id": 1,
+   "footprint": [
+    4,
+    4
+   ],
+   "base_hp": 1500,
+   "has_levels": true,
+   "tags": [
+    "core"
+   ],
+   "base_cost": {
+    "wood": 500,
+    "stone": 400,
+    "food": 300,
+    "gold": 20
+   },
+   "base_time_sec": 600,
+   "hp_scale": "hp_scale_bp"
+  },
+  "builder_hut": {
+   "type_id": 2,
+   "footprint": [
+    2,
+    2
+   ],
+   "base_hp": 250,
+   "has_levels": false,
+   "tags": [
+    "support"
+   ],
+   "base_cost": {
+    "wood": 200,
+    "stone": 100,
+    "food": 0,
+    "gold": 0
+   },
+   "base_time_sec": 300,
+   "hp_scale": "hp_scale_bp",
+   "cost_by_hut_number": "Round(base_cost * 1.65^(n-1)); n=1 is free (starter); time = base_time_sec * n^1.8"
+  },
+  "wall": {
+   "type_id": 3,
+   "footprint": [
+    1,
+    1
+   ],
+   "base_hp": 400,
+   "has_levels": true,
+   "tags": [
+    "wall"
+   ],
+   "base_cost": {
+    "wood": 20,
+    "stone": 10,
+    "food": 0,
+    "gold": 0
+   },
+   "base_time_sec": 10,
+   "hp_scale": "wall_hp_scale_bp"
+  },
+  "barracks": {
+   "type_id": 4,
+   "footprint": [
+    3,
+    3
+   ],
+   "base_hp": 600,
+   "has_levels": true,
+   "tags": [
+    "military"
+   ],
+   "base_cost": {
+    "wood": 250,
+    "stone": 150,
+    "food": 200,
+    "gold": 0
+   },
+   "base_time_sec": 240,
+   "hp_scale": "hp_scale_bp"
+  },
+  "farm": {
+   "type_id": 5,
+   "footprint": [
+    3,
+    3
+   ],
+   "base_hp": 300,
+   "has_levels": true,
+   "tags": [
+    "resource"
+   ],
+   "base_cost": {
+    "wood": 120,
+    "stone": 40,
+    "food": 0,
+    "gold": 0
+   },
+   "base_time_sec": 120,
+   "hp_scale": "hp_scale_bp"
+  },
+  "fishing_port": {
+   "type_id": 6,
+   "footprint": [
+    3,
+    2
+   ],
+   "base_hp": 300,
+   "has_levels": true,
+   "tags": [
+    "resource"
+   ],
+   "base_cost": {
+    "wood": 180,
+    "stone": 60,
+    "food": 0,
+    "gold": 0
+   },
+   "base_time_sec": 150,
+   "hp_scale": "hp_scale_bp"
+  },
+  "woodcutter": {
+   "type_id": 7,
+   "footprint": [
+    2,
+    2
+   ],
+   "base_hp": 280,
+   "has_levels": true,
+   "tags": [
+    "resource"
+   ],
+   "base_cost": {
+    "wood": 80,
+    "stone": 30,
+    "food": 0,
+    "gold": 0
+   },
+   "base_time_sec": 90,
+   "hp_scale": "hp_scale_bp"
+  },
+  "miner": {
+   "type_id": 8,
+   "footprint": [
+    2,
+    2
+   ],
+   "base_hp": 280,
+   "has_levels": true,
+   "tags": [
+    "resource"
+   ],
+   "base_cost": {
+    "wood": 110,
+    "stone": 0,
+    "food": 30,
+    "gold": 0
+   },
+   "base_time_sec": 100,
+   "hp_scale": "hp_scale_bp"
+  },
+  "ancient_gold_mine": {
+   "type_id": 9,
+   "footprint": [
+    4,
+    4
+   ],
+   "base_hp": 900,
+   "has_levels": true,
+   "tags": [
+    "resource",
+    "landmark"
+   ],
+   "base_cost": {
+    "wood": 600,
+    "stone": 450,
+    "food": 400,
+    "gold": 0
+   },
+   "base_time_sec": 900,
+   "hp_scale": "hp_scale_bp",
+   "rebuild": {
+    "cost": {
+     "wood": 1200,
+     "stone": 900,
+     "food": 800,
+     "gold": 0
+    },
+    "time_sec": 1500
+   },
+   "invulnerable_floor_hp": 1
+  },
+  "archer_tower": {
+   "type_id": 10,
+   "footprint": [
+    2,
+    2
+   ],
+   "base_hp": 450,
+   "has_levels": true,
+   "tags": [
+    "defense"
+   ],
+   "base_cost": {
+    "wood": 150,
+    "stone": 180,
+    "food": 0,
+    "gold": 0
+   },
+   "base_time_sec": 90,
+   "hp_scale": "hp_scale_bp",
+   "weapon": {
+    "damage": 24,
+    "atk_spd": 0.8,
+    "range": 7.5,
+    "min_range": 0,
+    "splash_radius": 0,
+    "armor_pierce": 0.0,
+    "targets": "all",
+    "proj_speed": 14,
+    "dmg_scale": "dmg_scale_bp"
+   }
+  },
+  "cannon": {
+   "type_id": 11,
+   "footprint": [
+    2,
+    2
+   ],
+   "base_hp": 550,
+   "has_levels": true,
+   "tags": [
+    "defense"
+   ],
+   "base_cost": {
+    "wood": 250,
+    "stone": 300,
+    "food": 0,
+    "gold": 0
+   },
+   "base_time_sec": 150,
+   "hp_scale": "hp_scale_bp",
+   "weapon": {
+    "damage": 58,
+    "atk_spd": 1.8,
+    "range": 6.5,
+    "min_range": 0,
+    "splash_radius": 0,
+    "armor_pierce": 0.2,
+    "targets": "ground",
+    "proj_speed": 12,
+    "dmg_scale": "dmg_scale_bp"
+   }
+  },
+  "mortar": {
+   "type_id": 12,
+   "footprint": [
+    3,
+    3
+   ],
+   "base_hp": 420,
+   "has_levels": true,
+   "tags": [
+    "defense"
+   ],
+   "base_cost": {
+    "wood": 400,
+    "stone": 450,
+    "food": 0,
+    "gold": 0
+   },
+   "base_time_sec": 240,
+   "hp_scale": "hp_scale_bp",
+   "weapon": {
+    "damage": 65,
+    "atk_spd": 3.2,
+    "range": 10.0,
+    "min_range": 4.0,
+    "splash_radius": 2.0,
+    "armor_pierce": 0.0,
+    "targets": "ground",
+    "proj_speed": 8,
+    "dmg_scale": "dmg_scale_bp"
+   }
+  },
+  "hut": {
+   "type_id": 13,
+   "footprint": [
+    2,
+    2
+   ],
+   "base_hp": 200,
+   "has_levels": false,
+   "tags": [
+    "enemy_only"
+   ],
+   "base_cost": {
+    "wood": 0,
+    "stone": 0,
+    "food": 0,
+    "gold": 0
+   },
+   "base_time_sec": 0,
+   "hp_scale": "hp_scale_bp"
+  },
+  "command_tent": {
+   "type_id": 14,
+   "footprint": [
+    3,
+    3
+   ],
+   "base_hp": 800,
+   "has_levels": false,
+   "tags": [
+    "enemy_only",
+    "tent"
+   ],
+   "base_cost": {
+    "wood": 0,
+    "stone": 0,
+    "food": 0,
+    "gold": 0
+   },
+   "base_time_sec": 0,
+   "hp_scale": "hp_scale_bp"
+  },
+  "fortress_tent": {
+   "type_id": 15,
+   "footprint": [
+    3,
+    3
+   ],
+   "base_hp": 1600,
+   "has_levels": false,
+   "tags": [
+    "enemy_only",
+    "tent"
+   ],
+   "base_cost": {
+    "wood": 0,
+    "stone": 0,
+    "food": 0,
+    "gold": 0
+   },
+   "base_time_sec": 0,
+   "hp_scale": "hp_scale_bp"
+  }
+ },
+ "units": {
+  "swordsman": {
+   "type_id": 2,
+   "category": "combat",
+   "has_levels": true,
+   "tags": [
+    "melee",
+    "infantry"
+   ],
+   "base_hp": 220,
+   "base_dmg": 22,
+   "atk_spd": 1.0,
+   "range": 1.0,
+   "move_spd": 2.2,
+   "armor": 0.15,
+   "threat_score": 25,
+   "housing": 1,
+   "unlock_barracks_lv": 1,
+   "train_cost": {
+    "wood": 20,
+    "stone": 0,
+    "food": 40,
+    "gold": 0
+   },
+   "train_time_sec": 20,
+   "proj_speed": 0
+  },
+  "spearman": {
+   "type_id": 4,
+   "category": "combat",
+   "has_levels": true,
+   "tags": [
+    "melee",
+    "infantry",
+    "reach"
+   ],
+   "base_hp": 180,
+   "base_dmg": 20,
+   "atk_spd": 1.1,
+   "range": 1.6,
+   "move_spd": 2.3,
+   "armor": 0.1,
+   "threat_score": 25,
+   "housing": 1,
+   "unlock_barracks_lv": 1,
+   "train_cost": {
+    "wood": 25,
+    "stone": 0,
+    "food": 45,
+    "gold": 0
+   },
+   "train_time_sec": 22,
+   "proj_speed": 0,
+   "bonus_vs_cavalry": 1.5
+  },
+  "archer": {
+   "type_id": 6,
+   "category": "combat",
+   "has_levels": true,
+   "tags": [
+    "ranged"
+   ],
+   "base_hp": 110,
+   "base_dmg": 18,
+   "atk_spd": 0.9,
+   "range": 5.5,
+   "move_spd": 2.4,
+   "armor": 0.0,
+   "threat_score": 25,
+   "housing": 1,
+   "unlock_barracks_lv": 1,
+   "train_cost": {
+    "wood": 30,
+    "stone": 0,
+    "food": 50,
+    "gold": 0
+   },
+   "train_time_sec": 24,
+   "proj_speed": 14
+  },
+  "spartan": {
+   "type_id": 5,
+   "category": "combat",
+   "has_levels": true,
+   "tags": [
+    "melee",
+    "infantry",
+    "reach",
+    "anti_cavalry",
+    "frontal_shield",
+    "tank"
+   ],
+   "base_hp": 380,
+   "base_dmg": 28,
+   "atk_spd": 1.2,
+   "range": 1.4,
+   "move_spd": 1.9,
+   "armor": 0.3,
+   "threat_score": 55,
+   "housing": 2,
+   "unlock_barracks_lv": 2,
+   "train_cost": {
+    "wood": 30,
+    "stone": 0,
+    "food": 80,
+    "gold": 0
+   },
+   "train_time_sec": 45,
+   "proj_speed": 0,
+   "ranged_shield_block": 0.35,
+   "bonus_vs_cavalry": 1.5,
+   "shield_arc_deg": 180
+  },
+  "crossbowman": {
+   "type_id": 7,
+   "category": "combat",
+   "has_levels": true,
+   "tags": [
+    "ranged",
+    "armor_pierce"
+   ],
+   "base_hp": 150,
+   "base_dmg": 36,
+   "atk_spd": 1.6,
+   "range": 6.0,
+   "move_spd": 2.0,
+   "armor": 0.1,
+   "threat_score": 40,
+   "housing": 2,
+   "unlock_barracks_lv": 2,
+   "train_cost": {
+    "wood": 40,
+    "stone": 0,
+    "food": 70,
+    "gold": 0
+   },
+   "train_time_sec": 40,
+   "proj_speed": 16,
+   "armor_pierce": 0.25
+  },
+  "light_cavalry": {
+   "type_id": 8,
+   "category": "combat",
+   "has_levels": true,
+   "tags": [
+    "melee",
+    "cavalry"
+   ],
+   "base_hp": 260,
+   "base_dmg": 26,
+   "atk_spd": 1.0,
+   "range": 1.2,
+   "move_spd": 3.6,
+   "armor": 0.15,
+   "threat_score": 40,
+   "housing": 3,
+   "unlock_barracks_lv": 2,
+   "train_cost": {
+    "wood": 40,
+    "stone": 0,
+    "food": 90,
+    "gold": 0
+   },
+   "train_time_sec": 50,
+   "proj_speed": 0,
+   "bonus_vs_ranged": 1.35,
+   "target_pref": "ranged"
+  },
+  "knight": {
+   "type_id": 3,
+   "category": "combat",
+   "has_levels": true,
+   "tags": [
+    "melee",
+    "infantry",
+    "tank"
+   ],
+   "base_hp": 520,
+   "base_dmg": 44,
+   "atk_spd": 1.1,
+   "range": 1.0,
+   "move_spd": 2.0,
+   "armor": 0.4,
+   "threat_score": 55,
+   "housing": 3,
+   "unlock_barracks_lv": 3,
+   "train_cost": {
+    "wood": 0,
+    "stone": 0,
+    "food": 100,
+    "gold": 8
+   },
+   "train_time_sec": 60,
+   "proj_speed": 0
+  },
+  "heavy_cavalry": {
+   "type_id": 9,
+   "category": "combat",
+   "has_levels": true,
+   "tags": [
+    "melee",
+    "cavalry",
+    "tank"
+   ],
+   "base_hp": 580,
+   "base_dmg": 52,
+   "atk_spd": 1.3,
+   "range": 1.2,
+   "move_spd": 3.0,
+   "armor": 0.35,
+   "threat_score": 75,
+   "housing": 4,
+   "unlock_barracks_lv": 4,
+   "train_cost": {
+    "wood": 0,
+    "stone": 0,
+    "food": 140,
+    "gold": 12
+   },
+   "train_time_sec": 80,
+   "proj_speed": 0,
+   "bonus_vs_ranged": 1.35
+  }
+ },
+ "hero": {
+  "type_id": 1,
+  "base_hp": 850,
+  "base_dmg": 55,
+  "atk_spd": 1.1,
+  "range": 1.2,
+  "move_spd": 2.4,
+  "armor": 0.3,
+  "xp_mult_bp": 12500,
+  "threat_base": 180,
+  "tags": [
+   "melee",
+   "tank",
+   "hero"
+  ],
+  "rally": {
+   "duration_ms": 8000,
+   "radius": 6.0,
+   "move_bonus_bp": 3000,
+   "atk_speed_bonus_bp": 2000,
+   "cooldown_ms": 45000
+  },
+  "recovery_ko_sec": 600,
+  "recovery_full_heal_sec": 180,
+  "gold_to_xp": 20
+ },
+ "monsters": {
+  "goblin_raider": {
+   "type_id": 1,
+   "base_hp": 95,
+   "base_dmg": 14,
+   "atk_spd": 0.8,
+   "range": 1.0,
+   "move_spd": 3.0,
+   "armor": 0.0,
+   "threat_cost": 15,
+   "earliest_wave": 1,
+   "budget_share_pct": [
+    30,
+    40
+   ],
+   "xp_tier_mult_bp": 10000,
+   "tags": [
+    "melee",
+    "swarm"
+   ]
+  },
+  "goblin_slinger": {
+   "type_id": 2,
+   "base_hp": 85,
+   "base_dmg": 16,
+   "atk_spd": 1.1,
+   "range": 5.0,
+   "move_spd": 2.5,
+   "armor": 0.0,
+   "threat_cost": 20,
+   "earliest_wave": 2,
+   "budget_share_pct": [
+    15,
+    25
+   ],
+   "xp_tier_mult_bp": 10000,
+   "tags": [
+    "ranged",
+    "swarm"
+   ]
+  },
+  "dire_wolf": {
+   "type_id": 3,
+   "base_hp": 210,
+   "base_dmg": 25,
+   "atk_spd": 1.0,
+   "range": 1.1,
+   "move_spd": 3.8,
+   "armor": 0.05,
+   "threat_cost": 35,
+   "earliest_wave": 3,
+   "budget_share_pct": [
+    15,
+    25
+   ],
+   "xp_tier_mult_bp": 15000,
+   "tags": [
+    "melee",
+    "cavalry"
+   ]
+  },
+  "orc_brute": {
+   "type_id": 4,
+   "base_hp": 480,
+   "base_dmg": 38,
+   "atk_spd": 1.4,
+   "range": 1.2,
+   "move_spd": 1.7,
+   "armor": 0.35,
+   "threat_cost": 65,
+   "earliest_wave": 4,
+   "budget_share_pct": [
+    20,
+    30
+   ],
+   "xp_tier_mult_bp": 25000,
+   "tags": [
+    "melee",
+    "heavy",
+    "tank"
+   ]
+  },
+  "siege_troll": {
+   "type_id": 5,
+   "base_hp": 1850,
+   "base_dmg": 95,
+   "atk_spd": 2.0,
+   "range": 1.5,
+   "move_spd": 1.4,
+   "armor": 0.4,
+   "threat_cost": 220,
+   "earliest_wave": 5,
+   "budget_share_pct": [
+    0,
+    0
+   ],
+   "xp_tier_mult_bp": 100000,
+   "tags": [
+    "melee",
+    "boss",
+    "heavy"
+   ],
+   "wall_defense_mult": 2.5,
+   "cleave_radius": 1.0,
+   "cleave_pct": 50,
+   "enrage": {
+    "below_hp_pct": 30,
+    "move_bonus_bp": 2500,
+    "atk_speed_bonus_bp": 2000
+   }
+  },
+  "armored_siege_troll": {
+   "type_id": 6,
+   "base_hp": 1850,
+   "base_dmg": 95,
+   "atk_spd": 2.0,
+   "range": 1.5,
+   "move_spd": 1.4,
+   "armor": 0.5,
+   "threat_cost": 220,
+   "earliest_wave": 10,
+   "budget_share_pct": [
+    0,
+    0
+   ],
+   "xp_tier_mult_bp": 100000,
+   "tags": [
+    "melee",
+    "boss",
+    "heavy"
+   ],
+   "wall_defense_mult": 2.5,
+   "cleave_radius": 1.0,
+   "cleave_pct": 50,
+   "enrage": {
+    "below_hp_pct": 30,
+    "move_bonus_bp": 2500,
+    "atk_speed_bonus_bp": 2000
+   }
+  },
+  "flame_siege_troll": {
+   "type_id": 7,
+   "base_hp": 1850,
+   "base_dmg": 95,
+   "atk_spd": 2.0,
+   "range": 1.5,
+   "move_spd": 1.4,
+   "armor": 0.4,
+   "threat_cost": 220,
+   "earliest_wave": 15,
+   "budget_share_pct": [
+    0,
+    0
+   ],
+   "xp_tier_mult_bp": 100000,
+   "tags": [
+    "melee",
+    "boss",
+    "heavy",
+    "burn"
+   ],
+   "wall_defense_mult": 2.5,
+   "cleave_radius": 1.0,
+   "cleave_pct": 50,
+   "enrage": {
+    "below_hp_pct": 30,
+    "move_bonus_bp": 2500,
+    "atk_speed_bonus_bp": 2000
+   },
+   "burn": {
+    "radius": 1.5,
+    "dps": 6,
+    "duration_ms": 4000
+   }
+  },
+  "siege_titan": {
+   "type_id": 8,
+   "base_hp": 1850,
+   "base_dmg": 110,
+   "atk_spd": 2.2,
+   "range": 1.6,
+   "move_spd": 1.3,
+   "armor": 0.45,
+   "threat_cost": 600,
+   "earliest_wave": 20,
+   "budget_share_pct": [
+    0,
+    0
+   ],
+   "xp_tier_mult_bp": 100000,
+   "tags": [
+    "melee",
+    "boss",
+    "heavy",
+    "slam"
+   ],
+   "wall_defense_mult": 2.5,
+   "cleave_radius": 1.0,
+   "cleave_pct": 50,
+   "enrage": {
+    "below_hp_pct": 30,
+    "move_bonus_bp": 2500,
+    "atk_speed_bonus_bp": 2000
+   },
+   "hp_mult_bp": 25000,
+   "slam": {
+    "every_ms": 15000,
+    "radius": 3.0,
+    "damage_pct_of_dmg": 80
+   }
+  }
+ },
+ "terrain": {
+  "forest": [
+   [
+    0,
+    0,
+    39,
+    3
+   ],
+   [
+    36,
+    4,
+    39,
+    19
+   ]
+  ],
+  "rock": [
+   [
+    0,
+    10,
+    3,
+    25
+   ]
+  ],
+  "water": [
+   [
+    0,
+    38,
+    39,
+    39
+   ],
+   [
+    38,
+    20,
+    39,
+    37
+   ]
+  ],
+  "shore": [
+   [
+    4,
+    36,
+    35,
+    37
+   ]
+  ],
+  "grass_buildable": [
+   4,
+   4,
+   35,
+   35
+  ],
+  "gold_vein_reserved": [
+   4,
+   32,
+   7,
+   35
+  ],
+  "notes": "rectangles are [x0,y0,x1,y1] inclusive; later rect types never override earlier ones except water over shore"
+ },
+ "enums": {
+  "unit_state": [
+   "stationed",
+   "away",
+   "returning",
+   "healing",
+   "recovering"
+  ],
+  "building_state": [
+   "active",
+   "constructing",
+   "upgrading",
+   "ruined",
+   "damaged"
+  ]
+ },
+ "emotes": [
+  "Nice defense!",
+  "Ready for a rematch?",
+  "Good game!",
+  "Well played!"
+ ],
+ "crests": [
+  "shield_01",
+  "axe_01",
+  "crown_01",
+  "wolf_01",
+  "tower_01",
+  "flame_01"
+ ]
+}

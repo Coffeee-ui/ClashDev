@@ -1,0 +1,11 @@
+build/
+build-*/
+core/build/
+core/build-*/
+.gradle/
+.cxx/
+local.properties
+*.keystore
+*.jks
+.vs/
+out/
