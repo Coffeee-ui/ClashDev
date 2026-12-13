@@ -1,0 +1,348 @@
+package dev.clashdev.game.render
+
+import dev.clashdev.game.data.MapTerrainConfig
+import dev.clashdev.game.data.TerrainRect
+import kotlin.math.max
+import kotlin.math.sin
+
+data class PlacementOverlay(
+    val active: Boolean = false,
+    val tiles: List<Pair<Int, Int>> = emptyList(),
+    val width: Int = 1,
+    val height: Int = 1,
+    val valid: Boolean = false,
+)
+
+/**
+ * Procedural isometric placeholder renderer matching SPEC §30.7 and DESIGN.md §7, §9, §11, §13.
+ */
+class PlaceholderSprites {
+    private val terrainCache = Array(40 * 40) { TERRAIN_OPEN }
+    private var terrainBuilt = false
+
+    fun buildTerrain(config: MapTerrainConfig) {
+        terrainCache.fill(TERRAIN_OPEN)
+        fun paint(r: TerrainRect, code: Int, overrideShore: Boolean = false) {
+            for (y in r.y0.coerceAtLeast(0)..r.y1.coerceAtMost(config.height - 1)) {
+                for (x in r.x0.coerceAtLeast(0)..r.x1.coerceAtMost(config.width - 1)) {
+                    val idx = y * 40 + x
+                    if (terrainCache[idx] == TERRAIN_OPEN || (overrideShore && terrainCache[idx] == TERRAIN_SHORE)) {
+                        terrainCache[idx] = code
+                    }
+                }
+            }
+        }
+        config.forest.forEach { paint(it, TERRAIN_FOREST) }
+        config.rock.forEach { paint(it, TERRAIN_ROCK) }
+        config.shore.forEach { paint(it, TERRAIN_SHORE) }
+        config.water.forEach { paint(it, TERRAIN_WATER, overrideShore = true) }
+        paint(config.goldVein, TERRAIN_GOLD_VEIN)
+        paint(config.grass, TERRAIN_GRASS)
+        terrainBuilt = true
+    }
+
+    fun drawPass1Terrain(
+        batch: SpriteBatch,
+        cam: Camera2D,
+        overlay: PlacementOverlay,
+        selectedEntity: RenderEntity?,
+    ) {
+        if (!terrainBuilt) return
+        for (y in 0 until 40) {
+            for (x in 0 until 40) {
+                val code = terrainCache[y * 40 + x]
+                val checker = ((x + y) and 1) == 0
+                val (r, g, b) = terrainColor(code, checker)
+                drawIsoDiamond(batch, cam, x.toFloat(), y.toFloat(), 1f, 1f, r, g, b, 1f)
+            }
+        }
+
+        // Subtle grass grid lines
+        for (i in 4..36) {
+            val sx0 = cam.worldToScreenX(Camera2D.tileToWorldX(i.toFloat(), 4f))
+            val sy0 = cam.worldToScreenY(Camera2D.tileToWorldY(i.toFloat(), 4f))
+            val sx1 = cam.worldToScreenX(Camera2D.tileToWorldX(i.toFloat(), 36f))
+            val sy1 = cam.worldToScreenY(Camera2D.tileToWorldY(i.toFloat(), 36f))
+            batch.drawLine(sx0, sy0, sx1, sy1, 1f, 0.16f, 0.25f, 0.18f, 0.35f)
+
+            val rx0 = cam.worldToScreenX(Camera2D.tileToWorldX(4f, i.toFloat()))
+            val ry0 = cam.worldToScreenY(Camera2D.tileToWorldY(4f, i.toFloat()))
+            val rx1 = cam.worldToScreenX(Camera2D.tileToWorldX(36f, i.toFloat()))
+            val ry1 = cam.worldToScreenY(Camera2D.tileToWorldY(36f, i.toFloat()))
+            batch.drawLine(rx0, ry0, rx1, ry1, 1f, 0.16f, 0.25f, 0.18f, 0.35f)
+        }
+
+        if (selectedEntity != null) {
+            val tx = selectedEntity.xMt / 1000f
+            val ty = selectedEntity.yMt / 1000f
+            drawIsoDiamond(
+                batch,
+                cam,
+                tx,
+                ty,
+                selectedEntity.wTiles.toFloat(),
+                selectedEntity.hTiles.toFloat(),
+                0.96f,
+                0.72f,
+                0.18f,
+                0.42f,
+            )
+        }
+
+        if (overlay.active) {
+            val r = if (overlay.valid) 0.18f else 0.85f
+            val g = if (overlay.valid) 0.62f else 0.26f
+            val b = if (overlay.valid) 0.36f else 0.26f
+            for ((tx, ty) in overlay.tiles) {
+                drawIsoDiamond(
+                    batch,
+                    cam,
+                    tx.toFloat(),
+                    ty.toFloat(),
+                    overlay.width.toFloat(),
+                    overlay.height.toFloat(),
+                    r,
+                    g,
+                    b,
+                    0.55f,
+                )
+            }
+        }
+    }
+
+    fun drawPass2Entity(batch: SpriteBatch, cam: Camera2D, e: RenderEntity, nowMs: Long) {
+        val tx = e.xMt / 1000f
+        val ty = e.yMt / 1000f
+        if (e.kind == 1) {
+            drawBuildingPrism(batch, cam, e, tx, ty, nowMs)
+        } else if (e.kind == 2) {
+            drawCivilian(batch, cam, e, tx, ty, nowMs)
+        }
+    }
+
+    fun drawPass3Fx(batch: SpriteBatch, cam: Camera2D, entities: List<RenderEntity>, nowMs: Long) {
+        val phase = ((nowMs / 180L) % 4L).toInt()
+        for (e in entities) {
+            if (e.kind == 1 && (e.flags and 2) != 0) {
+                // Construction sparks (DESIGN §11)
+                val cx = cam.worldToScreenX(Camera2D.tileToWorldX(e.xMt / 1000f + e.wTiles * 0.5f, e.yMt / 1000f + e.hTiles * 0.5f))
+                val cy = cam.worldToScreenY(Camera2D.tileToWorldY(e.xMt / 1000f + e.wTiles * 0.5f, e.yMt / 1000f + e.hTiles * 0.5f)) - 14f * cam.zoom
+                val off = (phase - 1.5f) * 6f * cam.zoom
+                batch.drawRect(cx + off, cy - phase * 3f * cam.zoom, 4f * cam.zoom, 4f * cam.zoom, 0.96f, 0.72f, 0.18f, 0.9f)
+            } else if (e.kind == 1 && e.typeId == 9 && e.state == 0) {
+                // Active Ancient Gold Mine glint
+                val cx = cam.worldToScreenX(Camera2D.tileToWorldX(e.xMt / 1000f + 2f, e.yMt / 1000f + 2f))
+                val cy = cam.worldToScreenY(Camera2D.tileToWorldY(e.xMt / 1000f + 2f, e.yMt / 1000f + 2f)) - 22f * cam.zoom
+                val alpha = 0.4f + 0.5f * ((phase % 2).toFloat())
+                batch.drawRect(cx - 3f * cam.zoom, cy, 5f * cam.zoom, 5f * cam.zoom, 0.96f, 0.85f, 0.25f, alpha)
+            }
+        }
+    }
+
+    fun drawPass4Overlays(
+        batch: SpriteBatch,
+        cam: Camera2D,
+        entities: List<RenderEntity>,
+        selectedId: Int?,
+        colorblind: Boolean,
+    ) {
+        for (e in entities) {
+            val isSelected = (selectedId != null && e.id == selectedId) || ((e.flags and 1) != 0)
+            if (e.kind == 1 && (e.hpBp < 10000 || isSelected) && e.state != 3) {
+                val tx = e.xMt / 1000f + e.wTiles * 0.5f
+                val ty = e.yMt / 1000f + e.hTiles * 0.5f
+                val sx = cam.worldToScreenX(Camera2D.tileToWorldX(tx, ty))
+                val sy = cam.worldToScreenY(Camera2D.tileToWorldY(tx, ty)) -
+                    (12f * max(e.wTiles, e.hTiles) + 18f) * cam.zoom
+                val barW = 44f * cam.zoom
+                val barH = 5f * cam.zoom
+                batch.drawRect(sx - barW * 0.5f - 1f, sy - 1f, barW + 2f, barH + 2f, 0.06f, 0.08f, 0.11f, 0.9f)
+                val frac = (e.hpBp / 10000f).coerceIn(0f, 1f)
+                batch.drawRect(sx - barW * 0.5f, sy, barW * frac, barH, 0.18f, 0.62f, 0.36f, 1f)
+                if (colorblind && e.team != 0) {
+                    batch.drawRect(sx - barW * 0.5f, sy, barW * frac * 0.3f, barH, 0.96f, 0.96f, 0.96f, 0.65f)
+                }
+            }
+        }
+    }
+
+    private fun drawBuildingPrism(
+        batch: SpriteBatch,
+        cam: Camera2D,
+        e: RenderEntity,
+        tx: Float,
+        ty: Float,
+        nowMs: Long,
+    ) {
+        val w = e.wTiles.toFloat()
+        val h = e.hTiles.toFloat()
+        // Drop shadow (DESIGN §7: alpha 0.28)
+        drawIsoDiamond(batch, cam, tx + 0.15f, ty + 0.15f, w, h, 0f, 0f, 0f, 0.28f)
+
+        val isRuined = (e.flags and 4) != 0 || e.state == 3
+        val isConstructing = (e.flags and 2) != 0 || e.state == 1 || e.state == 2
+        val prismHeight = if (isRuined) {
+            6f * cam.zoom
+        } else if (e.typeId == 3) {
+            14f * cam.zoom
+        } else {
+            12f * max(e.wTiles, e.hTiles) * cam.zoom
+        }
+
+        val (topR, topG, topB) = buildingColor(e.typeId, isRuined)
+        val alpha = if (isConstructing) 0.85f else 1f
+
+        val nX = cam.worldToScreenX(Camera2D.tileToWorldX(tx, ty))
+        val nY = cam.worldToScreenY(Camera2D.tileToWorldY(tx, ty))
+        val eX = cam.worldToScreenX(Camera2D.tileToWorldX(tx + w, ty))
+        val eY = cam.worldToScreenY(Camera2D.tileToWorldY(tx + w, ty))
+        val sX = cam.worldToScreenX(Camera2D.tileToWorldX(tx + w, ty + h))
+        val sY = cam.worldToScreenY(Camera2D.tileToWorldY(tx + w, ty + h))
+        val wX = cam.worldToScreenX(Camera2D.tileToWorldX(tx, ty + h))
+        val wY = cam.worldToScreenY(Camera2D.tileToWorldY(tx, ty + h))
+
+        // Left face (W -> S)
+        batch.drawQuad(
+            wX, wY - prismHeight,
+            sX, sY - prismHeight,
+            sX, sY,
+            wX, wY,
+            topR * 0.72f, topG * 0.72f, topB * 0.72f, alpha,
+        )
+        // Right face (S -> E)
+        batch.drawQuad(
+            sX, sY - prismHeight,
+            eX, eY - prismHeight,
+            eX, eY,
+            sX, sY,
+            topR * 0.54f, topG * 0.54f, topB * 0.54f, alpha,
+        )
+        // Top diamond
+        batch.drawQuad(
+            nX, nY - prismHeight,
+            eX, eY - prismHeight,
+            sX, sY - prismHeight,
+            wX, wY - prismHeight,
+            topR, topG, topB, alpha,
+        )
+
+        if (isConstructing) {
+            // Amber scaffold framing (DESIGN §11)
+            val pulse = 0.65f + 0.25f * sin((nowMs / 250.0)).toFloat()
+            batch.drawLine(wX, wY - prismHeight, sX, sY - prismHeight, 2f * cam.zoom, 0.90f, 0.54f, 0.12f, pulse)
+            batch.drawLine(sX, sY - prismHeight, eX, eY - prismHeight, 2f * cam.zoom, 0.90f, 0.54f, 0.12f, pulse)
+            batch.drawLine(sX, sY, sX, sY - prismHeight, 2f * cam.zoom, 0.90f, 0.54f, 0.12f, pulse)
+        }
+
+        // Level pips (SPEC §30.7)
+        if (!isRuined && e.level > 0 && e.typeId != 2) {
+            val pipSize = 4f * cam.zoom
+            val startX = sX - ((e.level - 1) * pipSize * 0.8f)
+            val pipY = nY - prismHeight + (sY - nY) * 0.45f
+            for (lv in 0 until e.level) {
+                batch.drawRect(
+                    startX + lv * pipSize * 1.5f - pipSize * 0.5f,
+                    pipY,
+                    pipSize,
+                    pipSize,
+                    0.96f,
+                    0.96f,
+                    0.98f,
+                    0.95f,
+                )
+            }
+        }
+    }
+
+    private fun drawCivilian(
+        batch: SpriteBatch,
+        cam: Camera2D,
+        e: RenderEntity,
+        tx: Float,
+        ty: Float,
+        nowMs: Long,
+    ) {
+        val sx = cam.worldToScreenX(Camera2D.tileToWorldX(tx, ty))
+        val sy = cam.worldToScreenY(Camera2D.tileToWorldY(tx, ty))
+        val bob = if (e.anim == 1) {
+            sin((nowMs + e.id * 90L) / 140.0).toFloat() * 3.5f * cam.zoom
+        } else {
+            0f
+        }
+        val sz = 7f * cam.zoom
+        // Shadow
+        batch.drawRect(sx - sz, sy - sz * 0.3f, sz * 2f, sz * 0.7f, 0f, 0f, 0f, 0.28f)
+
+        val (r, g, b) = when (e.typeId) {
+            101 -> Triple(0.83f, 0.66f, 0.26f) // Chief (gold cloak)
+            102 -> Triple(0.90f, 0.54f, 0.12f) // Builder (amber)
+            103 -> Triple(0.35f, 0.78f, 0.42f) // Farmer (green)
+            104 -> Triple(0.11f, 0.78f, 0.86f) // Fisherman (cyan)
+            else -> Triple(0.96f, 0.72f, 0.18f) // Gold miner (bright gold)
+        }
+        // Body
+        batch.drawRect(sx - sz * 0.7f, sy - sz * 2.0f + bob, sz * 1.4f, sz * 1.7f, r, g, b, 1f)
+        // Head
+        batch.drawRect(sx - sz * 0.45f, sy - sz * 2.8f + bob, sz * 0.9f, sz * 0.85f, 0.96f, 0.85f, 0.72f, 1f)
+    }
+
+    private fun drawIsoDiamond(
+        batch: SpriteBatch,
+        cam: Camera2D,
+        tx: Float,
+        ty: Float,
+        w: Float,
+        h: Float,
+        r: Float,
+        g: Float,
+        b: Float,
+        a: Float,
+    ) {
+        val nX = cam.worldToScreenX(Camera2D.tileToWorldX(tx, ty))
+        val nY = cam.worldToScreenY(Camera2D.tileToWorldY(tx, ty))
+        val eX = cam.worldToScreenX(Camera2D.tileToWorldX(tx + w, ty))
+        val eY = cam.worldToScreenY(Camera2D.tileToWorldY(tx + w, ty))
+        val sX = cam.worldToScreenX(Camera2D.tileToWorldX(tx + w, ty + h))
+        val sY = cam.worldToScreenY(Camera2D.tileToWorldY(tx + w, ty + h))
+        val wX = cam.worldToScreenX(Camera2D.tileToWorldX(tx, ty + h))
+        val wY = cam.worldToScreenY(Camera2D.tileToWorldY(tx, ty + h))
+        batch.drawQuad(nX, nY, eX, eY, sX, sY, wX, wY, r, g, b, a)
+    }
+
+    private fun terrainColor(code: Int, checker: Boolean): Triple<Float, Float, Float> {
+        val delta = if (checker) 0.025f else 0f
+        return when (code) {
+            TERRAIN_FOREST -> Triple(0.13f + delta, 0.34f + delta, 0.19f + delta)
+            TERRAIN_ROCK -> Triple(0.39f + delta, 0.43f + delta, 0.49f + delta)
+            TERRAIN_WATER -> Triple(0.11f + delta, 0.42f + delta, 0.64f + delta)
+            TERRAIN_SHORE -> Triple(0.76f + delta, 0.68f + delta, 0.47f + delta)
+            TERRAIN_GOLD_VEIN -> Triple(0.65f + delta, 0.50f + delta, 0.22f + delta)
+            TERRAIN_GRASS -> Triple(0.24f + delta, 0.50f + delta, 0.27f + delta)
+            else -> Triple(0.19f + delta, 0.38f + delta, 0.21f + delta)
+        }
+    }
+
+    private fun buildingColor(typeId: Int, isRuined: Boolean): Triple<Float, Float, Float> {
+        if (isRuined) return Triple(0.38f, 0.34f, 0.28f)
+        return when (typeId) {
+            1 -> Triple(0.86f, 0.68f, 0.22f)            // Town Hall (core gold)
+            2 -> Triple(0.55f, 0.62f, 0.72f)            // Builder Hut (slate/support)
+            3 -> Triple(0.58f, 0.61f, 0.66f)            // Wall (grey)
+            4 -> Triple(0.24f, 0.52f, 0.88f)            // Barracks (military blue)
+            5, 6, 7, 8 -> Triple(0.22f, 0.64f, 0.38f)   // Resource generators (green)
+            9 -> Triple(0.95f, 0.74f, 0.18f)            // Ancient Gold Mine (gold)
+            10, 11, 12 -> Triple(0.84f, 0.28f, 0.28f)   // Defenses (red)
+            else -> Triple(0.42f, 0.22f, 0.48f)         // Enemy structures
+        }
+    }
+
+    companion object {
+        private const val TERRAIN_OPEN = 0
+        private const val TERRAIN_FOREST = 1
+        private const val TERRAIN_ROCK = 2
+        private const val TERRAIN_WATER = 3
+        private const val TERRAIN_SHORE = 4
+        private const val TERRAIN_GRASS = 5
+        private const val TERRAIN_GOLD_VEIN = 6
+    }
+}
