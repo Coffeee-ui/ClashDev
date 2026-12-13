@@ -114,6 +114,19 @@ struct CampaignConstantsConfig {
     int32_t replay_window_sec = 3600;
 };
 
+struct LanConstantsConfig {
+    int32_t snapshot_max_compressed_bytes = 15360;
+    int32_t snapshot_max_raw_bytes = 65536;
+    int32_t shield_sec = 900;
+    int32_t peer_cooldown_sec = 3600;
+    int32_t chest_daily_cap = 5;
+    int32_t chest_minutes_of_production = 10;
+    int32_t chest_gold_per_star = 2;
+    int32_t connect_timeout_ms = 5000;
+    int32_t read_timeout_ms = 5000;
+    int32_t result_ack_timeout_ms = 5000;
+};
+
 struct CampaignStructureSpec {
     std::string type;
     int32_t level = 1;
@@ -206,6 +219,7 @@ struct ConstantsConfig {
     int32_t barracks_train_speedup_bp_per_level = 500;
 
     CampaignConstantsConfig campaign;
+    LanConstantsConfig lan;
 
     int32_t builder_hut_cost_n_scaling_bp = 16500;
 };
@@ -344,7 +358,9 @@ public:
 
     const BuildingDef& building(int32_t typeId) const;
     const BuildingDef* findBuilding(const std::string& type) const;
+    const BuildingDef* findBuildingByTypeId(int32_t typeId) const;
     const UnitDef* findUnit(const std::string& type) const;
+    const UnitDef* findUnitByTypeId(int32_t typeId) const;
     const std::map<std::string, UnitDef>& allUnits() const { return units_by_name_; }
     const HeroDef& hero() const { return hero_; }
     int32_t heroBaseHp() const { return hero_.base_hp; }
@@ -401,6 +417,7 @@ private:
     BuildingDef empty_building_;
 
     std::map<std::string, UnitDef> units_by_name_;
+    std::map<int32_t, std::string> unit_names_by_id_;
     HeroDef hero_;
     std::map<std::string, MonsterDef> monsters_by_name_;
 

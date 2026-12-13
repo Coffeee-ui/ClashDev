@@ -306,6 +306,22 @@ GameConfig GameConfig::load(const std::string& configJson, const std::string& ca
             reqOk = false;
         }
 
+        if (c.contains("lan") && c["lan"].is_object()) {
+            const auto& ln = c["lan"];
+            readRequiredNum(ln, "snapshot_max_compressed_bytes", cfg.constants_.lan.snapshot_max_compressed_bytes, reqOk);
+            readRequiredNum(ln, "snapshot_max_raw_bytes", cfg.constants_.lan.snapshot_max_raw_bytes, reqOk);
+            readRequiredNum(ln, "shield_sec", cfg.constants_.lan.shield_sec, reqOk);
+            readRequiredNum(ln, "peer_cooldown_sec", cfg.constants_.lan.peer_cooldown_sec, reqOk);
+            readRequiredNum(ln, "chest_daily_cap", cfg.constants_.lan.chest_daily_cap, reqOk);
+            readRequiredNum(ln, "chest_minutes_of_production", cfg.constants_.lan.chest_minutes_of_production, reqOk);
+            readRequiredNum(ln, "chest_gold_per_star", cfg.constants_.lan.chest_gold_per_star, reqOk);
+            readRequiredNum(ln, "connect_timeout_ms", cfg.constants_.lan.connect_timeout_ms, reqOk);
+            readRequiredNum(ln, "read_timeout_ms", cfg.constants_.lan.read_timeout_ms, reqOk);
+            readRequiredNum(ln, "result_ack_timeout_ms", cfg.constants_.lan.result_ack_timeout_ms, reqOk);
+        } else {
+            reqOk = false;
+        }
+
         if (c.contains("worker") && c["worker"].is_object()) {
             const auto& w = c["worker"];
             if (w.contains("hire_cost") && w["hire_cost"].is_object()) {
@@ -561,6 +577,7 @@ GameConfig GameConfig::load(const std::string& configJson, const std::string& ca
             u.shield_arc_deg = uv.value("shield_arc_deg", 0);
             u.target_pref = uv.value("target_pref", "");
             cfg.units_by_name_[u.id] = u;
+            cfg.unit_names_by_id_[u.type_id] = u.id;
         }
     }
 
@@ -799,12 +816,28 @@ const BuildingDef* GameConfig::findBuilding(const std::string& type) const {
     return &it->second;
 }
 
+const BuildingDef* GameConfig::findBuildingByTypeId(int32_t typeId) const {
+    const auto it = building_names_by_id_.find(typeId);
+    if (it == building_names_by_id_.end()) {
+        return nullptr;
+    }
+    return findBuilding(it->second);
+}
+
 const UnitDef* GameConfig::findUnit(const std::string& type) const {
     const auto it = units_by_name_.find(type);
     if (it == units_by_name_.end()) {
         return nullptr;
     }
     return &it->second;
+}
+
+const UnitDef* GameConfig::findUnitByTypeId(int32_t typeId) const {
+    const auto it = unit_names_by_id_.find(typeId);
+    if (it == unit_names_by_id_.end()) {
+        return nullptr;
+    }
+    return findUnit(it->second);
 }
 
 const MonsterDef* GameConfig::findMonster(const std::string& type) const {

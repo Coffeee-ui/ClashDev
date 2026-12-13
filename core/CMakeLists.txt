@@ -20,6 +20,7 @@ set(CLASHDEV_CORE_SOURCES
     src/pathfinding.cpp
     src/wave_director.cpp
     src/campaign.cpp
+    src/snapshot.cpp
     src/battle.cpp
     src/offline.cpp
     src/engine.cpp
@@ -35,6 +36,10 @@ if(CLASHDEV_BUILD_SHARED OR ANDROID)
     add_library(clashdev_core SHARED ${CLASHDEV_CORE_SOURCES})
 else()
     add_library(clashdev_core STATIC ${CLASHDEV_CORE_SOURCES})
+endif()
+
+if(ANDROID)
+    target_link_libraries(clashdev_core PRIVATE z)
 endif()
 
 target_include_directories(clashdev_core
@@ -76,6 +81,7 @@ if(CLASHDEV_BUILD_TESTS)
         tests/campaign_loot_and_stars_test.cpp
         tests/veteran_xp_and_casualties_test.cpp
         tests/campaign_golden_hash_test.cpp
+        tests/lan_snapshot_and_verify_test.cpp
     )
     target_link_libraries(clashdev_tests PRIVATE clashdev_core GTest::gtest_main)
     target_compile_definitions(clashdev_tests PRIVATE

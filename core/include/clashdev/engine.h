@@ -2,6 +2,7 @@
 
 #include <clashdev/battle.h>
 #include <clashdev/config.h>
+#include <clashdev/snapshot.h>
 #include <clashdev/state.h>
 #include <cstddef>
 #include <cstdint>
@@ -35,6 +36,8 @@ public:
     std::string query(const std::string& name, const std::string& argsJson);
     std::string battleStep(int32_t ticks);
     std::string battleResult() const;
+    std::vector<uint8_t> buildSnapshot() const;
+    bool verifyLanResult(const std::string& snapshotJson, const std::string& resultJson) const;
     std::string serializeSave();
     int32_t loadSave(const std::string& saveJson);
 
@@ -47,6 +50,13 @@ public:
     const GameConfig& config() const { return config_; }
 
 private:
+    struct PendingLanBattle {
+        std::string battle_id;
+        std::string defender_id;
+        int32_t stars = 0;
+        int64_t epoch_ms = 0;
+    };
+
     Result makeResult(ErrorCode code, const std::string& dataJson = "{}") const;
     Result cmdNewGame(const std::string& cmdJson);
     Result cmdHireWorker(const std::string& kind, const std::string& buildingId);
@@ -55,6 +65,11 @@ private:
     Result cmdSetSetting(const std::string& key, const std::string& valueJson);
     Result startRaid(bool callEarly);
     Result startCampaign(int32_t levelId, int64_t epochMs);
+    Result startLanAttack(const std::string& snapshotJson,
+                          uint64_t seed,
+                          int64_t epochMs,
+                          const std::string& explicitBattleId);
+    Result cmdLanResultApplied(const std::string& cmdJson);
 
     void advanceWorkerUpgrades(int64_t dtMs, std::vector<std::string>& outCompletedWorkers);
 
@@ -65,6 +80,7 @@ private:
     int64_t second_accum_ms_ = 0;
     uint32_t sim_tick_ = 0;
     std::unique_ptr<BattleSim> battle_;
+    PendingLanBattle last_lan_battle_;
 };
 
 }  // namespace clashdev

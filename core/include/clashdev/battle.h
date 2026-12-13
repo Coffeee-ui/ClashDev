@@ -58,6 +58,9 @@ struct BattleSetup {
     int64_t now_epoch_ms = 0;
     int32_t town_hall_level = 1;
     bool has_terrain_blocks = true;
+    std::string defender_player_id;
+    std::string defender_village_name;
+    bool headless_verify = false;
 
     std::vector<BattleBuildingInput> defender_buildings;
     std::vector<TroopState> defender_troops;
@@ -83,6 +86,8 @@ struct BattleCommand {
     int32_t x_mt = 0;
     int32_t y_mt = 0;
     int32_t tick = -1;
+    int32_t spawn_type_id = 0;
+    int32_t spawn_level = 1;
 };
 
 struct BattleEvent {
@@ -268,6 +273,9 @@ struct BattleResult {
     int32_t fatigue_bp = 10000;
     int64_t now_epoch_ms = 0;
     uint64_t state_hash = 0;
+    std::string defender_player_id;
+    std::string defender_village_name;
+    uint64_t lan_result_hash = 0;
     ResourceBundle loot_gained;
     ResourceBundle plunder_lost;
     std::vector<UnitBattleFate> unit_fates;
@@ -289,10 +297,12 @@ public:
     int32_t destructionPct() const;
     int32_t stars() const;
     uint64_t stateHash() const;
+    uint64_t lanResultHash() const;
 
     const BattleSetup& setup() const { return setup_; }
     const std::vector<BattleBuildingEntity>& buildings() const { return buildings_; }
     const std::vector<BattleUnitEntity>& units() const { return units_; }
+    const std::vector<BattleUnitEntity>& reserveAttackers() const { return reserve_attackers_; }
     const std::vector<BattleProjectile>& projectiles() const { return projectiles_; }
     const std::vector<BattleFx>& fx() const { return fx_; }
     bool timerStarted() const { return timer_started_; }
@@ -349,6 +359,7 @@ private:
 
     std::vector<BattleBuildingEntity> buildings_;
     std::vector<BattleUnitEntity> units_;
+    std::vector<BattleUnitEntity> reserve_attackers_;
     std::vector<PendingMonsterSpawn> pending_spawns_;
     std::vector<BattleCommand> queued_commands_;
     std::vector<BattleProjectile> projectiles_;

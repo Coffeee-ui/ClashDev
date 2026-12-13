@@ -216,17 +216,44 @@ Java_dev_clashdev_game_engine_NativeEngine_battleResult(JNIEnv* env,
 JNIEXPORT jbyteArray JNICALL
 Java_dev_clashdev_game_engine_NativeEngine_buildSnapshot(JNIEnv* env,
                                                          jobject /*thiz*/,
-                                                         jlong /*h*/) {
-    return env->NewByteArray(0);
+                                                         jlong h) {
+    try {
+        clashdev::Engine* engine = fromHandle(h);
+        if (!engine) {
+            return env->NewByteArray(0);
+        }
+        const std::vector<uint8_t> gz = engine->buildSnapshot();
+        jbyteArray out = env->NewByteArray(static_cast<jsize>(gz.size()));
+        if (!out) {
+            return env->NewByteArray(0);
+        }
+        if (!gz.empty()) {
+            env->SetByteArrayRegion(out, 0, static_cast<jsize>(gz.size()),
+                                    reinterpret_cast<const jbyte*>(gz.data()));
+        }
+        return out;
+    } catch (...) {
+        return env->NewByteArray(0);
+    }
 }
 
 JNIEXPORT jboolean JNICALL
-Java_dev_clashdev_game_engine_NativeEngine_verifyLanResult(JNIEnv* /*env*/,
+Java_dev_clashdev_game_engine_NativeEngine_verifyLanResult(JNIEnv* env,
                                                            jobject /*thiz*/,
-                                                           jlong /*h*/,
-                                                           jstring /*snapshotJson*/,
-                                                           jstring /*resultJson*/) {
-    return JNI_FALSE;
+                                                           jlong h,
+                                                           jstring snapshotJson,
+                                                           jstring resultJson) {
+    try {
+        clashdev::Engine* engine = fromHandle(h);
+        if (!engine) {
+            return JNI_FALSE;
+        }
+        const std::string snapStr = jstringToUtf8(env, snapshotJson);
+        const std::string resStr = jstringToUtf8(env, resultJson);
+        return engine->verifyLanResult(snapStr, resStr) ? JNI_TRUE : JNI_FALSE;
+    } catch (...) {
+        return JNI_FALSE;
+    }
 }
 
 JNIEXPORT jint JNICALL

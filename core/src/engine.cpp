@@ -142,6 +142,117 @@ void writeRenderRecord(uint8_t* dst,
     writeU32Le(dst + 28, 0u);
 }
 
+std::string hex64(uint64_t v) {
+    static constexpr char hex[] = "0123456789abcdef";
+    std::string out(16, '0');
+    for (int i = 15; i >= 0; --i) {
+        out[static_cast<size_t>(i)] = hex[v & 0xFULL];
+        v >>= 4u;
+    }
+    return out;
+}
+
+bool parseUint64Strict(const std::string& s, uint64_t& out) {
+    if (s.empty()) {
+        return false;
+    }
+    uint64_t val = 0;
+    for (char c : s) {
+        if (c < '0' || c > '9') {
+            return false;
+        }
+        const uint64_t d = static_cast<uint64_t>(c - '0');
+        if (val > (UINT64_MAX - d) / 10ULL) {
+            return false;
+        }
+        val = val * 10ULL + d;
+    }
+    out = val;
+    return true;
+}
+
+BattleSetup buildLanBattleSetup(const BaseSnapshot& snap,
+                                const GameConfig& config,
+                                uint64_t seed,
+                                const std::string& battleId,
+                                int64_t epochMs,
+                                const GameState* attackerState,
+                                bool headlessVerify) {
+    BattleSetup setup;
+    setup.battle_id = battleId;
+    setup.mode = BattleMode::LanAttack;
+    setup.seed = seed;
+    setup.difficulty_tier = 2;  // SPEC §21.6: LAN attack = DifficultyTier 2
+    setup.duration_cap_sec = config.constants().battle_duration_sec;
+    setup.now_epoch_ms = epochMs;
+    setup.town_hall_level = attackerState ? attackerState->town_hall_level : snap.th_level;
+    setup.has_terrain_blocks = true;
+    setup.defender_player_id = snap.player_id;
+    setup.defender_village_name = snap.village_name;
+    setup.headless_verify = headlessVerify;
+
+    int32_t bIdx = 1;
+    for (const auto& sb : snap.buildings) {
+        const BuildingDef* def = config.findBuildingByTypeId(sb.type_id);
+        if (!def) continue;
+        BattleBuildingInput bi;
+        bi.id = "snap_b_" + std::to_string(bIdx++);
+        bi.type = def->id;
+        bi.level = sb.level;
+        bi.grid_x = sb.grid_x;
+        bi.grid_y = sb.grid_y;
+        bi.max_hp = config.scaledHp(def->id, sb.level);
+        bi.current_hp = bi.max_hp;
+        setup.defender_buildings.push_back(std::move(bi));
+    }
+
+    int32_t uIdx = 1;
+    for (const auto& sd : snap.defenders) {
+        const UnitDef* udef = config.findUnitByTypeId(sd.type_id);
+        if (!udef) continue;
+        const int32_t maxHp = std::max<int32_t>(1, config.scaledUnitHp(udef->id, sd.level));
+        TroopState ts;
+        ts.id = "snap_u_" + std::to_string(uIdx++);
+        ts.type = udef->id;
+        ts.level = sd.level;
+        ts.current_hp = static_cast<int32_t>(
+            std::max<int64_t>(1LL, std::min<int64_t>(maxHp, mul_bp(maxHp, sd.hp_bp))));
+        ts.state = "stationed";
+        setup.defender_troops.push_back(std::move(ts));
+    }
+
+    if (snap.has_hero) {
+        const int32_t maxHp = std::max<int32_t>(1, config.scaledHeroHp(snap.hero.level));
+        setup.include_defender_hero = true;
+        setup.defender_hero.id = "snap_hero_01";
+        setup.defender_hero.level = snap.hero.level;
+        setup.defender_hero.current_hp = static_cast<int32_t>(
+            std::max<int64_t>(1LL, std::min<int64_t>(maxHp, mul_bp(maxHp, snap.hero.hp_bp))));
+        setup.defender_hero.state = "stationed";
+    }
+
+    if (!headlessVerify && attackerState != nullptr) {
+        setup.attacker_hero = attackerState->army.hero;
+        setup.include_attacker_hero =
+            (attackerState->army.hero.state == "stationed" || attackerState->army.hero.state == "away");
+        setup.attacker_troops = attackerState->army.troops;
+    }
+
+    return setup;
+}
+
+void pruneLanAttackLog(std::vector<LanAttackLogEntry>& log, int64_t nowEpochMs) {
+    if (nowEpochMs <= 0) {
+        return;
+    }
+    static constexpr int64_t kDayMs = 86400000LL;
+    log.erase(
+        std::remove_if(log.begin(), log.end(), [&](const LanAttackLogEntry& entry) {
+            return nowEpochMs >= entry.epoch_ms && (nowEpochMs - entry.epoch_ms) >= kDayMs;
+        }),
+        log.end());
+}
+
 nlohmann::json costToJson(const ResourceCost& c) {
     return nlohmann::json{
         {"wood", c.wood},
@@ -412,6 +523,42 @@ Engine::Result Engine::execute(const std::string& cmdJson) {
         return startCampaign(levelId, epochMs);
     }
 
+    if (cmd == "BATTLE_BEGIN_LAN") {
+        if (!j.contains("snapshot") || !j.contains("seed")) {
+            return makeResult(ErrorCode::ERR_BAD_PARAMS);
+        }
+        std::string snapJson;
+        if (j["snapshot"].is_string()) {
+            snapJson = j["snapshot"].get<std::string>();
+        } else if (j["snapshot"].is_object()) {
+            snapJson = j["snapshot"].dump();
+        } else {
+            return makeResult(ErrorCode::ERR_BAD_PARAMS);
+        }
+        uint64_t seed = 0;
+        if (j["seed"].is_string()) {
+            if (!parseUint64Strict(j["seed"].get<std::string>(), seed)) {
+                return makeResult(ErrorCode::ERR_BAD_PARAMS);
+            }
+        } else if (j["seed"].is_number_unsigned() || j["seed"].is_number_integer()) {
+            const int64_t sSigned = j["seed"].get<int64_t>();
+            if (sSigned < 0) {
+                return makeResult(ErrorCode::ERR_BAD_PARAMS);
+            }
+            seed = static_cast<uint64_t>(sSigned);
+        } else {
+            return makeResult(ErrorCode::ERR_BAD_PARAMS);
+        }
+        const int64_t epochMs = j.contains("epoch_ms") && j["epoch_ms"].is_number_integer()
+                                    ? j["epoch_ms"].get<int64_t>()
+                                    : state_.meta.last_saved_epoch_ms;
+        const std::string explicitBattleId =
+            (j.contains("battle_id") && j["battle_id"].is_string())
+                ? j["battle_id"].get<std::string>()
+                : "";
+        return startLanAttack(snapJson, seed, epochMs, explicitBattleId);
+    }
+
     if (cmd == "DEPLOY_UNIT") {
         if (!battle_ || battle_->isEnded() || battle_->setup().mode == BattleMode::Raid) {
             return makeResult(ErrorCode::ERR_WRONG_STATE);
@@ -439,12 +586,19 @@ Engine::Result Engine::execute(const std::string& cmdJson) {
         if (!battle_->canDeployUnit(unitId, &depErr)) {
             return makeResult(depErr);
         }
+        int32_t depTypeId = 0;
+        int32_t depLevel = 1;
         if (state_.army.hero.id == unitId) {
             state_.army.hero.state = "away";
+            depTypeId = config_.hero().type_id;
+            depLevel = state_.army.hero.level;
         } else {
             for (auto& t : state_.army.troops) {
                 if (t.id == unitId) {
                     t.state = "away";
+                    const UnitDef* udef = config_.findUnit(t.type);
+                    depTypeId = udef ? udef->type_id : 0;
+                    depLevel = t.level;
                     break;
                 }
             }
@@ -455,6 +609,8 @@ Engine::Result Engine::execute(const std::string& cmdJson) {
         return makeResult(ErrorCode::OK, nlohmann::json{
             {"tick", scheduledTick},
             {"unit_id", unitId},
+            {"type_id", depTypeId},
+            {"level", depLevel},
             {"x_mt", xMt},
             {"y_mt", yMt}
         }.dump());
@@ -470,8 +626,9 @@ Engine::Result Engine::execute(const std::string& cmdJson) {
         if (!battle_->heroRallyReady()) {
             return makeResult(ErrorCode::ERR_COOLDOWN);
         }
+        const int32_t rallyTick = battle_->tick();
         battle_->command(BattleCommand{BattleCommand::Type::UseHeroRally, "", 0, 0, -1});
-        return makeResult(ErrorCode::OK);
+        return makeResult(ErrorCode::OK, nlohmann::json{{"tick", rallyTick}}.dump());
     }
 
     if (cmd == "RETREAT") {
@@ -499,9 +656,21 @@ Engine::Result Engine::execute(const std::string& cmdJson) {
         }
         const std::string resStr = battleResult();
         const BattleResult res = battle_->buildResult(state_, config_);
+        if (res.mode == BattleMode::LanAttack) {
+            last_lan_battle_ = PendingLanBattle{
+                res.battle_id,
+                res.defender_player_id,
+                res.stars,
+                res.now_epoch_ms
+            };
+        }
         BattleSim::applyResultToGameState(state_, config_, res);
         battle_.reset();
         return makeResult(ErrorCode::OK, resStr);
+    }
+
+    if (cmd == "LAN_RESULT_APPLIED") {
+        return cmdLanResultApplied(cmdJson);
     }
 
     if (cmd == "HIRE_WORKER") {
@@ -953,13 +1122,16 @@ std::string Engine::query(const std::string& name, const std::string& argsJson) 
                 const CampaignLevelDef* clv = (m == BattleMode::Campaign)
                     ? config_.findCampaignLevel(battle_->setup().campaign_level_id)
                     : nullptr;
+                const std::string lvName = (m == BattleMode::LanAttack)
+                    ? battle_->setup().defender_village_name
+                    : (clv ? clv->name : "");
                 return nlohmann::json{
                     {"active", true},
                     {"ended", battle_->isEnded()},
                     {"battle_id", battle_->setup().battle_id},
                     {"mode", modeStr},
                     {"level_id", battle_->setup().campaign_level_id},
-                    {"level_name", clv ? clv->name : ""},
+                    {"level_name", lvName},
                     {"timer_started", battle_->timerStarted()},
                     {"can_deploy", m != BattleMode::Raid && !battle_->isEnded()},
                     {"tick", battle_->tick()},
@@ -1138,7 +1310,10 @@ std::string Engine::query(const std::string& name, const std::string& argsJson) 
                 std::vector<std::string> available_ids;
             };
             std::map<std::pair<std::string, int32_t>, CardBucket> buckets;
-            for (const auto& u : battle_->units()) {
+            const auto& cardPool = (battle_->setup().mode == BattleMode::LanAttack)
+                                       ? battle_->reserveAttackers()
+                                       : battle_->units();
+            for (const auto& u : cardPool) {
                 if (!u.is_player_owned) continue;
                 const std::pair<std::string, int32_t> key{u.type, u.level};
                 auto& b = buckets[key];
@@ -1713,6 +1888,139 @@ std::string Engine::query(const std::string& name, const std::string& argsJson) 
         return summaryToJson(state_.pending_offline_summary).dump();
     }
 
+    if (name == "lan_snapshot_meta") {
+        const nlohmann::json args = nlohmann::json::parse(argsJson, nullptr, false);
+        if (args.is_object() && args.contains("validate_snapshot")) {
+            std::string snapRaw;
+            if (args["validate_snapshot"].is_string()) {
+                snapRaw = args["validate_snapshot"].get<std::string>();
+            } else if (args["validate_snapshot"].is_object()) {
+                snapRaw = args["validate_snapshot"].dump();
+            } else {
+                return nlohmann::json{{"valid", false}, {"code", "ERR_SNAPSHOT_INVALID"}}.dump();
+            }
+            BaseSnapshot snap;
+            std::string err;
+            if (!Snapshot::fromJson(snapRaw, snap, &err) || !Snapshot::validate(snap, config_, &err)) {
+                return nlohmann::json{
+                    {"valid", false},
+                    {"code", "ERR_SNAPSHOT_INVALID"},
+                    {"error", err}
+                }.dump();
+            }
+            const BattleSetup visitSetup = buildLanBattleSetup(snap, config_, 0ULL, "visit", 0LL, nullptr, false);
+            const size_t defCount = (visitSetup.include_defender_hero ? 1u : 0u) + visitSetup.defender_troops.size();
+            const std::vector<Tile> tiles = BattleSim::computeHomeTiles(config_, visitSetup.defender_buildings, defCount);
+
+            nlohmann::json bArr = nlohmann::json::array();
+            int32_t bId = 1;
+            for (const auto& bi : visitSetup.defender_buildings) {
+                const BuildingDef* def = config_.findBuilding(bi.type);
+                bArr.push_back({
+                    {"id", bId++},
+                    {"type", bi.type},
+                    {"type_id", def ? def->type_id : 0},
+                    {"w", def ? def->width : 1},
+                    {"h", def ? def->height : 1},
+                    {"level", bi.level},
+                    {"grid_x", bi.grid_x},
+                    {"grid_y", bi.grid_y}
+                });
+            }
+
+            size_t tIdx = 0;
+            nlohmann::json heroJson = nullptr;
+            int32_t uId = 1001;
+            if (visitSetup.include_defender_hero && tIdx < tiles.size()) {
+                const Tile& ht = tiles[tIdx++];
+                heroJson = {
+                    {"id", uId++},
+                    {"type_id", config_.hero().type_id},
+                    {"level", snap.hero.level},
+                    {"hp_bp", snap.hero.hp_bp},
+                    {"x_mt", ht.x * 1000 + 500},
+                    {"y_mt", ht.y * 1000 + 500}
+                };
+            }
+            nlohmann::json dArr = nlohmann::json::array();
+            for (size_t i = 0; i < snap.defenders.size(); ++i) {
+                const auto& d = snap.defenders[i];
+                const Tile ht = (tIdx < tiles.size()) ? tiles[tIdx++] : Tile{18, 15};
+                dArr.push_back({
+                    {"id", uId++},
+                    {"type_id", d.type_id},
+                    {"level", d.level},
+                    {"hp_bp", d.hp_bp},
+                    {"x_mt", ht.x * 1000 + 500},
+                    {"y_mt", ht.y * 1000 + 500}
+                });
+            }
+
+            return nlohmann::json{
+                {"valid", true},
+                {"code", "OK"},
+                {"player_id", snap.player_id},
+                {"chief_name", snap.chief_name},
+                {"village_name", snap.village_name},
+                {"crest_id", snap.crest_id},
+                {"th_level", snap.th_level},
+                {"bds", snap.bds},
+                {"buildings", bArr},
+                {"defenders", dArr},
+                {"hero", heroJson}
+            }.dump();
+        }
+
+        const int64_t nowEpoch =
+            (args.is_object() && args.contains("epoch_ms") && args["epoch_ms"].is_number_integer())
+                ? args["epoch_ms"].get<int64_t>()
+                : state_.meta.last_saved_epoch_ms;
+        static constexpr int64_t kDayMs = 86400000LL;
+        const int64_t cooldownMs = static_cast<int64_t>(config_.constants().lan.peer_cooldown_sec) * 1000LL;
+
+        int32_t chests24h = 0;
+        nlohmann::json cooldowns = nlohmann::json::object();
+        for (const auto& entry : state_.lan.attack_log) {
+            if (nowEpoch <= 0 || (nowEpoch >= entry.epoch_ms && (nowEpoch - entry.epoch_ms) < kDayMs)) {
+                ++chests24h;
+            }
+            if (nowEpoch <= 0 || (nowEpoch >= entry.epoch_ms && (nowEpoch - entry.epoch_ms) < cooldownMs)) {
+                const int64_t until = entry.epoch_ms + cooldownMs;
+                if (!cooldowns.contains(entry.player_id) || until > cooldowns[entry.player_id].get<int64_t>()) {
+                    cooldowns[entry.player_id] = until;
+                }
+            }
+        }
+
+        int32_t deployableCount = (state_.army.hero.state == "stationed") ? 1 : 0;
+        for (const auto& t : state_.army.troops) {
+            if (t.state == "stationed") {
+                ++deployableCount;
+            }
+        }
+
+        const std::string cfgHash = config_.sha256Hex();
+        return nlohmann::json{
+            {"player_id", state_.meta.player_id},
+            {"chief_name", state_.meta.chief_name},
+            {"village_name", state_.meta.village_name},
+            {"crest_id", state_.meta.crest_id},
+            {"th_level", state_.town_hall_level},
+            {"bds_score", bds(state_, config_)},
+            {"shield_until_epoch", state_.lan.shield_until_epoch_ms},
+            {"lan_enabled", state_.meta.lan_enabled},
+            {"proto_ver", 1},
+            {"engine_ver", engineVersion()},
+            {"schema_ver", config_.schemaVersion()},
+            {"cfg_hash", cfgHash},
+            {"cfg_hash8", cfgHash.substr(0, 8)},
+            {"chests_claimed_24h", chests24h},
+            {"chest_daily_cap", config_.constants().lan.chest_daily_cap},
+            {"deployable_count", deployableCount},
+            {"peer_cooldowns", cooldowns}
+        }.dump();
+    }
+
     return "{}";
 }
 
@@ -1940,6 +2248,303 @@ Engine::Result Engine::startCampaign(int32_t levelId, int64_t epochMs) {
     }.dump());
 }
 
+Engine::Result Engine::startLanAttack(const std::string& snapshotJson,
+                                      uint64_t seed,
+                                      int64_t epochMs,
+                                      const std::string& explicitBattleId) {
+    if (battle_) {
+        return makeResult(ErrorCode::ERR_WRONG_STATE);
+    }
+    BaseSnapshot snap;
+    std::string err;
+    if (!Snapshot::fromJson(snapshotJson, snap, &err) || !Snapshot::validate(snap, config_, &err)) {
+        return makeResult(ErrorCode::ERR_SNAPSHOT_INVALID);
+    }
+
+    const int64_t effectiveEpoch = (epochMs > 0) ? epochMs : state_.meta.last_saved_epoch_ms;
+    if (effectiveEpoch > state_.meta.last_saved_epoch_ms) {
+        state_.meta.last_saved_epoch_ms = effectiveEpoch;
+    }
+
+    pruneLanAttackLog(state_.lan.attack_log, effectiveEpoch);
+    const int64_t cooldownMs = static_cast<int64_t>(config_.constants().lan.peer_cooldown_sec) * 1000LL;
+    for (const auto& entry : state_.lan.attack_log) {
+        if (entry.player_id == snap.player_id &&
+            effectiveEpoch >= entry.epoch_ms &&
+            (effectiveEpoch - entry.epoch_ms) < cooldownMs) {
+            return makeResult(ErrorCode::ERR_COOLDOWN);
+        }
+    }
+
+    int32_t deployable = (state_.army.hero.state == "stationed" || state_.army.hero.state == "away") ? 1 : 0;
+    for (const auto& t : state_.army.troops) {
+        if (t.state == "stationed" || t.state == "away") {
+            ++deployable;
+        }
+    }
+    if (deployable == 0) {
+        return makeResult(ErrorCode::ERR_WRONG_STATE);
+    }
+
+    const std::string battleId = !explicitBattleId.empty()
+        ? explicitBattleId
+        : makeDeterministicUuidV4(hash64(seed ^ static_cast<uint64_t>(sim_tick_) ^ fnv1a64(snap.player_id)));
+    const BattleSetup setup = buildLanBattleSetup(
+        snap, config_, seed, battleId, effectiveEpoch, &state_, false);
+    battle_ = std::make_unique<BattleSim>(BattleSim::create(config_, setup));
+
+    return makeResult(ErrorCode::OK, nlohmann::json{
+        {"battle_id", battleId},
+        {"seed", std::to_string(seed)},
+        {"defender_id", snap.player_id},
+        {"defender_village_name", snap.village_name},
+        {"th_level", snap.th_level},
+        {"bds", snap.bds}
+    }.dump());
+}
+
+Engine::Result Engine::cmdLanResultApplied(const std::string& cmdJson) {
+    const nlohmann::json j = nlohmann::json::parse(cmdJson, nullptr, false);
+    if (!j.is_object() ||
+        !j.contains("accepted") || !j["accepted"].is_boolean() ||
+        !j.contains("battle_id") || !j["battle_id"].is_string()) {
+        return makeResult(ErrorCode::ERR_BAD_PARAMS);
+    }
+    const bool accepted = j["accepted"].get<bool>();
+    const std::string battleId = j["battle_id"].get<std::string>();
+    const std::string role = (j.contains("role") && j["role"].is_string())
+                                 ? j["role"].get<std::string>()
+                                 : "attacker";
+
+    if (role == "defender") {
+        if (accepted && j.contains("shield_until_epoch_ms") && j["shield_until_epoch_ms"].is_number_integer()) {
+            const int64_t shieldUntil = j["shield_until_epoch_ms"].get<int64_t>();
+            if (shieldUntil > state_.lan.shield_until_epoch_ms) {
+                state_.lan.shield_until_epoch_ms = shieldUntil;
+            }
+        }
+        return makeResult(ErrorCode::OK, nlohmann::json{
+            {"accepted", accepted},
+            {"shield_until_epoch_ms", state_.lan.shield_until_epoch_ms}
+        }.dump());
+    }
+
+    std::string defenderId = (j.contains("defender_id") && j["defender_id"].is_string())
+                                 ? j["defender_id"].get<std::string>()
+                                 : "";
+    int32_t stars = (j.contains("stars") && j["stars"].is_number_integer())
+                        ? j["stars"].get<int32_t>()
+                        : -1;
+    if (battle_ && battle_->setup().mode == BattleMode::LanAttack && battle_->setup().battle_id == battleId) {
+        if (defenderId.empty()) defenderId = battle_->setup().defender_player_id;
+        if (stars < 0) stars = battle_->stars();
+    } else if (last_lan_battle_.battle_id == battleId) {
+        if (defenderId.empty()) defenderId = last_lan_battle_.defender_id;
+        if (stars < 0) stars = last_lan_battle_.stars;
+    }
+    if (defenderId.empty() || stars < 0) {
+        return makeResult(ErrorCode::ERR_BAD_PARAMS);
+    }
+
+    const int64_t effectiveEpoch = (j.contains("epoch_ms") && j["epoch_ms"].is_number_integer())
+                                       ? j["epoch_ms"].get<int64_t>()
+                                       : ((last_lan_battle_.battle_id == battleId && last_lan_battle_.epoch_ms > 0)
+                                              ? last_lan_battle_.epoch_ms
+                                              : state_.meta.last_saved_epoch_ms);
+    if (effectiveEpoch > state_.meta.last_saved_epoch_ms) {
+        state_.meta.last_saved_epoch_ms = effectiveEpoch;
+    }
+
+    pruneLanAttackLog(state_.lan.attack_log, effectiveEpoch);
+    const int64_t cooldownMs = static_cast<int64_t>(config_.constants().lan.peer_cooldown_sec) * 1000LL;
+    for (const auto& entry : state_.lan.attack_log) {
+        if (entry.player_id == defenderId &&
+            effectiveEpoch >= entry.epoch_ms &&
+            (effectiveEpoch - entry.epoch_ms) < cooldownMs) {
+            return makeResult(ErrorCode::ERR_COOLDOWN);
+        }
+    }
+
+    const int32_t chests24h = static_cast<int32_t>(state_.lan.attack_log.size());
+    const bool capReached = chests24h >= config_.constants().lan.chest_daily_cap;
+    const bool grantChest = accepted && stars >= 1 && !capReached;
+
+    int64_t woodAddedMilli = 0;
+    int64_t stoneAddedMilli = 0;
+    int64_t foodAddedMilli = 0;
+    int64_t goldAddedMilli = 0;
+    if (grantChest) {
+        const int32_t mins = config_.constants().lan.chest_minutes_of_production;
+        woodAddedMilli = (ratePerHourMilli(state_, config_, Resource::Wood) * mins) / 60LL;
+        stoneAddedMilli = (ratePerHourMilli(state_, config_, Resource::Stone) * mins) / 60LL;
+        foodAddedMilli = (ratePerHourMilli(state_, config_, Resource::Food) * mins) / 60LL;
+        goldAddedMilli = static_cast<int64_t>(config_.constants().lan.chest_gold_per_star) *
+                         static_cast<int64_t>(stars) * 1000LL;
+        state_.resources.wood_milli += woodAddedMilli;
+        state_.resources.stone_milli += stoneAddedMilli;
+        state_.resources.food_milli += foodAddedMilli;
+        state_.resources.gold_milli += goldAddedMilli;
+    }
+
+    state_.lan.attack_log.push_back(LanAttackLogEntry{defenderId, effectiveEpoch});
+
+    return makeResult(ErrorCode::OK, nlohmann::json{
+        {"accepted", accepted},
+        {"chest_granted", grantChest},
+        {"cap_reached", capReached},
+        {"chest", {
+            {"wood", woodAddedMilli / 1000LL},
+            {"stone", stoneAddedMilli / 1000LL},
+            {"food", foodAddedMilli / 1000LL},
+            {"gold", goldAddedMilli / 1000LL}
+        }}
+    }.dump());
+}
+
+std::vector<uint8_t> Engine::buildSnapshot() const {
+    if (!has_state_) {
+        return {};
+    }
+    const BaseSnapshot snap = Snapshot::make(state_, config_);
+    return Snapshot::gzipCompress(Snapshot::toJson(snap));
+}
+
+bool Engine::verifyLanResult(const std::string& snapshotJson, const std::string& resultJson) const {
+    BaseSnapshot snap;
+    std::string err;
+    if (!Snapshot::fromJson(snapshotJson, snap, &err) || !Snapshot::validate(snap, config_, &err)) {
+        return false;
+    }
+
+    if (resultJson.empty() || resultJson.size() > 16384u) {
+        return false;
+    }
+    const nlohmann::json rj = nlohmann::json::parse(resultJson, nullptr, false);
+    if (rj.is_discarded() || !rj.is_object()) {
+        return false;
+    }
+    if (!rj.contains("seed") || !rj.contains("end_tick") || !rj["end_tick"].is_number_integer() ||
+        !rj.contains("stars") || !rj["stars"].is_number_integer() ||
+        !rj.contains("destruction_pct") || !rj["destruction_pct"].is_number_integer() ||
+        !rj.contains("deployments") || !rj["deployments"].is_array() ||
+        !rj.contains("rally_ticks") || !rj["rally_ticks"].is_array() ||
+        !rj.contains("result_hash") || !rj["result_hash"].is_string()) {
+        return false;
+    }
+
+    uint64_t seed = 0;
+    if (rj["seed"].is_string()) {
+        if (!parseUint64Strict(rj["seed"].get<std::string>(), seed)) {
+            return false;
+        }
+    } else if (rj["seed"].is_number_unsigned() || rj["seed"].is_number_integer()) {
+        const int64_t s = rj["seed"].get<int64_t>();
+        if (s < 0) return false;
+        seed = static_cast<uint64_t>(s);
+    } else {
+        return false;
+    }
+
+    const int32_t endTick = rj["end_tick"].get<int32_t>();
+    const int32_t claimedStars = rj["stars"].get<int32_t>();
+    const int32_t claimedDestr = rj["destruction_pct"].get<int32_t>();
+    const std::string claimedHash = rj["result_hash"].get<std::string>();
+    const int32_t maxTicks = config_.constants().battle_duration_sec * config_.constants().tick_hz + 100;
+    if (endTick < 0 || endTick > maxTicks ||
+        claimedStars < 0 || claimedStars > 3 ||
+        claimedDestr < 0 || claimedDestr > 100 ||
+        claimedHash.size() != 16u) {
+        return false;
+    }
+
+    const auto& depsJson = rj["deployments"];
+    const auto& ralliesJson = rj["rally_ticks"];
+    if (depsJson.size() > 80u || ralliesJson.size() > 16u) {
+        return false;
+    }
+
+    const int32_t maxTh = config_.maxTownHallLevel();
+    const int32_t maxUnitLvAllowed = config_.thLimit(maxTh).max_unit_lv;
+    const int32_t mapW = config_.constants().map_w;
+    const int32_t mapH = config_.constants().map_h;
+
+    std::vector<BattleCommand> commands;
+    commands.reserve(depsJson.size() + ralliesJson.size());
+    int32_t heroCount = 0;
+
+    for (const auto& d : depsJson) {
+        if (!d.is_object() ||
+            !d.contains("tick") || !d["tick"].is_number_integer() ||
+            !d.contains("type_id") || !d["type_id"].is_number_integer() ||
+            !d.contains("level") || !d["level"].is_number_integer() ||
+            !d.contains("x_mt") || !d["x_mt"].is_number_integer() ||
+            !d.contains("y_mt") || !d["y_mt"].is_number_integer()) {
+            return false;
+        }
+        const int32_t tick = d["tick"].get<int32_t>();
+        const int32_t typeId = d["type_id"].get<int32_t>();
+        const int32_t level = d["level"].get<int32_t>();
+        const int32_t xMt = d["x_mt"].get<int32_t>();
+        const int32_t yMt = d["y_mt"].get<int32_t>();
+        if (tick < 0 || tick > endTick || level < 1 || level > maxUnitLvAllowed) {
+            return false;
+        }
+        if (typeId == config_.hero().type_id) {
+            if (++heroCount > 1) return false;
+        } else if (!config_.findUnitByTypeId(typeId)) {
+            return false;
+        }
+        if (xMt < 0 || yMt < 0 || xMt >= mapW * 1000 || yMt >= mapH * 1000) {
+            return false;
+        }
+        const int32_t tx = xMt / 1000;
+        const int32_t ty = yMt / 1000;
+        const int32_t edgeDist = std::min(std::min(tx, ty), std::min(mapW - 1 - tx, mapH - 1 - ty));
+        if (edgeDist > 1 || !config_.isWalkableTile(tx, ty)) {
+            return false;
+        }
+        BattleCommand bc;
+        bc.type = BattleCommand::Type::DeployUnit;
+        bc.tick = tick;
+        bc.x_mt = xMt;
+        bc.y_mt = yMt;
+        bc.spawn_type_id = typeId;
+        bc.spawn_level = level;
+        commands.push_back(bc);
+    }
+
+    for (const auto& rt : ralliesJson) {
+        if (!rt.is_number_integer()) {
+            return false;
+        }
+        const int32_t tick = rt.get<int32_t>();
+        if (tick < 0 || tick > endTick) {
+            return false;
+        }
+        BattleCommand bc;
+        bc.type = BattleCommand::Type::UseHeroRally;
+        bc.tick = tick;
+        commands.push_back(bc);
+    }
+
+    BattleSetup setup = buildLanBattleSetup(snap, config_, seed, "verify_lan", 0LL, nullptr, true);
+    BattleSim sim = BattleSim::create(config_, setup);
+    std::stable_sort(commands.begin(), commands.end(), [](const BattleCommand& a, const BattleCommand& b) {
+        return a.tick < b.tick;
+    });
+    for (const auto& c : commands) {
+        sim.command(c);
+    }
+    while (sim.tick() < endTick && !sim.isEnded()) {
+        sim.step();
+    }
+
+    return sim.tick() == endTick &&
+           sim.stars() == claimedStars &&
+           sim.destructionPct() == claimedDestr &&
+           hex64(sim.lanResultHash()) == claimedHash;
+}
+
 std::string Engine::battleStep(int32_t ticks) {
     nlohmann::json out = nlohmann::json::array();
     if (!battle_ || ticks <= 0) {
@@ -2020,6 +2625,9 @@ std::string Engine::battleResult() const {
         {"loot_claimed_pct", r.new_claimed_pct},
         {"fatigue_bp", r.fatigue_bp},
         {"state_hash", std::to_string(r.state_hash)},
+        {"defender_id", r.defender_player_id},
+        {"defender_village_name", r.defender_village_name},
+        {"result_hash", hex64(r.lan_result_hash)},
         {"loot_gained", {
             {"wood", r.loot_gained.wood},
             {"stone", r.loot_gained.stone},

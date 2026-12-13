@@ -224,7 +224,7 @@ BattleSim BattleSim::create(const GameConfig& config, const BattleSetup& setup) 
         b.height = def->height;
         b.max_hp = (bi.max_hp > 0) ? bi.max_hp : config.scaledHp(bi.type, bi.level);
         b.hp = (bi.current_hp > 0) ? std::min(bi.current_hp, b.max_hp) : b.max_hp;
-        b.invuln_floor_hp = def->invulnerable_floor_hp;
+        b.invuln_floor_hp = (setup.mode == BattleMode::Raid) ? def->invulnerable_floor_hp : 0;
         b.is_wall = def->hasTag("wall");
         b.is_defense = def->hasTag("defense");
         b.is_resource = def->hasTag("resource");
@@ -249,7 +249,7 @@ BattleSim BattleSim::create(const GameConfig& config, const BattleSetup& setup) 
                                 int32_t xMt,
                                 int32_t yMt) {
         BattleUnitEntity u;
-        u.entity_id = sim.next_id_++;
+        u.entity_id = (deployed || setup.mode != BattleMode::LanAttack) ? sim.next_id_++ : 0u;
         u.source_id = id;
         u.type = type;
         u.render_kind = 2;
@@ -330,10 +330,15 @@ BattleSim BattleSim::create(const GameConfig& config, const BattleSetup& setup) 
     // Attacker troops & hero (Campaign / LAN Attack, awaiting DEPLOY_UNIT; accept stationed or checkpoint away)
     if (setup.include_attacker_hero &&
         (setup.attacker_hero.state == "stationed" || setup.attacker_hero.state == "away")) {
-        sim.units_.push_back(makePlayerEntity(
+        BattleUnitEntity heroEnt = makePlayerEntity(
             setup.attacker_hero.id, "hero", setup.attacker_hero.level, setup.attacker_hero.xp,
             setup.attacker_hero.current_hp,
-            true, 0, true, false, 0, 0));
+            true, 0, true, false, 0, 0);
+        if (setup.mode == BattleMode::LanAttack) {
+            sim.reserve_attackers_.push_back(std::move(heroEnt));
+        } else {
+            sim.units_.push_back(std::move(heroEnt));
+        }
     }
     std::vector<TroopState> sortedAtk = setup.attacker_troops;
     std::sort(sortedAtk.begin(), sortedAtk.end(), [](const TroopState& a, const TroopState& b) {
@@ -341,9 +346,14 @@ BattleSim BattleSim::create(const GameConfig& config, const BattleSetup& setup) 
     });
     for (const auto& t : sortedAtk) {
         if (t.state != "stationed" && t.state != "away") continue;
-        sim.units_.push_back(makePlayerEntity(
+        BattleUnitEntity trEnt = makePlayerEntity(
             t.id, t.type, t.level, t.xp, t.current_hp,
-            false, 0, true, false, 0, 0));
+            false, 0, true, false, 0, 0);
+        if (setup.mode == BattleMode::LanAttack) {
+            sim.reserve_attackers_.push_back(std::move(trEnt));
+        } else {
+            sim.units_.push_back(std::move(trEnt));
+        }
     }
 
     // Monsters (either scheduled raid spawns or campaign garrison)
@@ -422,6 +432,88 @@ void BattleSim::applyCommand(const BattleCommand& cmd) {
     }
 
     if (cmd.type == BattleCommand::Type::DeployUnit) {
+        if (setup_.mode == BattleMode::LanAttack) {
+            if (!cmd.unit_id.empty()) {
+                for (auto& r : reserve_attackers_) {
+                    if (r.source_id == cmd.unit_id && !r.deployed) {
+                        r.deployed = true;
+                        BattleUnitEntity spawned = r;
+                        spawned.entity_id = next_id_++;
+                        spawned.deployed = true;
+                        spawned.alive = true;
+                        spawned.x_mt = cmd.x_mt;
+                        spawned.y_mt = cmd.y_mt;
+                        spawned.home_x_mt = cmd.x_mt;
+                        spawned.home_y_mt = cmd.y_mt;
+                        units_.push_back(std::move(spawned));
+                        if (!timer_started_) {
+                            timer_started_ = true;
+                        }
+                        break;
+                    }
+                }
+            } else if (cmd.spawn_type_id > 0) {
+                const int32_t tickMs = config_.constants().tick_ms;
+                BattleUnitEntity spawned;
+                spawned.entity_id = next_id_++;
+                spawned.source_id = "verify_" + std::to_string(spawned.entity_id);
+                spawned.render_kind = 2;
+                spawned.team = 0;
+                spawned.is_player_owned = true;
+                spawned.deployed = true;
+                spawned.alive = true;
+                spawned.x_mt = cmd.x_mt;
+                spawned.y_mt = cmd.y_mt;
+                spawned.home_x_mt = cmd.x_mt;
+                spawned.home_y_mt = cmd.y_mt;
+                spawned.level = std::max<int32_t>(1, cmd.spawn_level);
+                if (cmd.spawn_type_id == config_.hero().type_id) {
+                    const HeroDef& h = config_.hero();
+                    spawned.is_hero = true;
+                    spawned.type = "hero";
+                    spawned.type_id = h.type_id;
+                    spawned.max_hp = config_.scaledHeroHp(spawned.level);
+                    spawned.hp = spawned.max_hp;
+                    spawned.base_dmg = config_.scaledHeroDmg(spawned.level);
+                    spawned.atk_interval_ticks = atkTicksFromMs(h.atk_spd_ms, tickMs);
+                    spawned.range_mt = h.range_mt;
+                    spawned.move_spd_mt_per_sec = h.move_spd_mt_per_sec;
+                    spawned.armor_bp = h.armor_bp;
+                    spawned.is_tank = true;
+                    spawned.is_infantry = true;
+                    units_.push_back(std::move(spawned));
+                    if (!timer_started_) {
+                        timer_started_ = true;
+                    }
+                } else if (const UnitDef* udef = config_.findUnitByTypeId(cmd.spawn_type_id)) {
+                    spawned.type = udef->id;
+                    spawned.type_id = udef->type_id;
+                    spawned.max_hp = config_.scaledUnitHp(udef->id, spawned.level);
+                    spawned.hp = spawned.max_hp;
+                    spawned.base_dmg = config_.scaledUnitDmg(udef->id, spawned.level);
+                    spawned.atk_interval_ticks = atkTicksFromMs(udef->atk_spd_ms, tickMs);
+                    spawned.range_mt = udef->range_mt;
+                    spawned.move_spd_mt_per_sec = udef->move_spd_mt_per_sec;
+                    spawned.armor_bp = udef->armor_bp;
+                    spawned.armor_pierce_bp = udef->armor_pierce_bp;
+                    spawned.proj_speed_mt_per_sec = udef->proj_speed_mt_per_sec;
+                    spawned.bonus_vs_cavalry_bp = udef->bonus_vs_cavalry_bp;
+                    spawned.bonus_vs_ranged_bp = udef->bonus_vs_ranged_bp;
+                    spawned.ranged_shield_block_bp = udef->ranged_shield_block_bp;
+                    spawned.target_pref = udef->target_pref;
+                    spawned.is_ranged = udef->hasTag("ranged");
+                    spawned.is_cavalry = udef->hasTag("cavalry");
+                    spawned.is_infantry = udef->hasTag("infantry");
+                    spawned.is_tank = udef->hasTag("tank");
+                    spawned.is_frontal_shield = udef->hasTag("frontal_shield");
+                    units_.push_back(std::move(spawned));
+                    if (!timer_started_) {
+                        timer_started_ = true;
+                    }
+                }
+            }
+            return;
+        }
         for (auto& u : units_) {
             if (u.source_id == cmd.unit_id && !u.deployed) {
                 u.deployed = true;
@@ -1412,7 +1504,7 @@ void BattleSim::processDeaths(std::vector<BattleEvent>& outEvents) {
             if (b.is_countable) {
                 destroyed_countable_ += 1;
             }
-            if (b.is_tent) {
+            if (b.is_tent || (setup_.mode == BattleMode::LanAttack && b.is_town_hall)) {
                 tent_destroyed_ = true;
             }
             BattleEvent ev;
@@ -1555,10 +1647,23 @@ void BattleSim::checkEndConditions(std::vector<BattleEvent>& outEvents) {
         }
         bool anyUndeployed = false;
         bool anyAlivePlayer = false;
-        for (const auto& u : units_) {
-            if (!u.is_player_owned) continue;
-            if (!u.deployed) anyUndeployed = true;
-            if (u.deployed && u.alive) anyAlivePlayer = true;
+        if (setup_.mode == BattleMode::LanAttack) {
+            if (setup_.headless_verify) {
+                anyUndeployed = true;
+            } else {
+                for (const auto& r : reserve_attackers_) {
+                    if (!r.deployed) anyUndeployed = true;
+                }
+            }
+            for (const auto& u : units_) {
+                if (u.is_player_owned && u.deployed && u.alive) anyAlivePlayer = true;
+            }
+        } else {
+            for (const auto& u : units_) {
+                if (!u.is_player_owned) continue;
+                if (!u.deployed) anyUndeployed = true;
+                if (u.deployed && u.alive) anyAlivePlayer = true;
+            }
         }
         const int32_t capTicks = setup_.duration_cap_sec * config_.constants().tick_hz;
         if (active_ticks_ >= capTicks || (!anyUndeployed && !anyAlivePlayer)) {
@@ -1675,7 +1780,8 @@ bool BattleSim::canDeployUnit(const std::string& unitId, ErrorCode* outErr) cons
         return false;
     }
     const BattleUnitEntity* match = nullptr;
-    for (const auto& u : units_) {
+    const auto& pool = (setup_.mode == BattleMode::LanAttack) ? reserve_attackers_ : units_;
+    for (const auto& u : pool) {
         if (u.is_player_owned && u.source_id == unitId) {
             match = &u;
             break;
@@ -1738,6 +1844,29 @@ uint64_t BattleSim::stateHash() const {
     return h;
 }
 
+uint64_t BattleSim::lanResultHash() const {
+    uint64_t h = 14695981039346656037ULL;
+    h = mix64(h, static_cast<uint64_t>(tick_));
+    h = mix64(h, static_cast<uint64_t>(destructionPct()));
+    h = mix64(h, static_cast<uint64_t>(stars()));
+    for (const auto& b : buildings_) {
+        h = mix64(h, b.entity_id);
+        h = mix64(h, static_cast<uint64_t>(b.hp));
+        h = mix64(h, b.destroyed ? 1ULL : 0ULL);
+    }
+    for (const auto& u : units_) {
+        h = mix64(h, u.entity_id);
+        h = mix64(h, static_cast<uint64_t>(u.type_id));
+        h = mix64(h, static_cast<uint64_t>(u.level));
+        h = mix64(h, static_cast<uint64_t>(u.team));
+        h = mix64(h, static_cast<uint64_t>(u.hp));
+        h = mix64(h, static_cast<uint64_t>(static_cast<uint32_t>(u.x_mt)));
+        h = mix64(h, static_cast<uint64_t>(static_cast<uint32_t>(u.y_mt)));
+        h = mix64(h, u.alive ? 1ULL : 0ULL);
+    }
+    return h;
+}
+
 BattleResult BattleSim::buildResult(const GameState& homeState, const GameConfig& config) const {
     BattleResult res;
     res.battle_id = setup_.battle_id;
@@ -1752,6 +1881,9 @@ BattleResult BattleSim::buildResult(const GameState& homeState, const GameConfig
     res.campaign_level_id = setup_.campaign_level_id;
     res.now_epoch_ms = setup_.now_epoch_ms;
     res.state_hash = stateHash();
+    res.defender_player_id = setup_.defender_player_id;
+    res.defender_village_name = setup_.defender_village_name;
+    res.lan_result_hash = lanResultHash();
 
     if (setup_.mode == BattleMode::Raid) {
         const int64_t woodHr = ratePerHourMilli(homeState, config, Resource::Wood);
