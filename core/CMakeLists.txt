@@ -19,6 +19,7 @@ set(CLASHDEV_CORE_SOURCES
     src/army.cpp
     src/pathfinding.cpp
     src/wave_director.cpp
+    src/campaign.cpp
     src/battle.cpp
     src/offline.cpp
     src/engine.cpp
@@ -71,6 +72,10 @@ if(CLASHDEV_BUILD_TESTS)
         tests/army_test.cpp
         tests/pathfinding_and_battle_test.cpp
         tests/wave_director_test.cpp
+        tests/campaign_layout_test.cpp
+        tests/campaign_loot_and_stars_test.cpp
+        tests/veteran_xp_and_casualties_test.cpp
+        tests/campaign_golden_hash_test.cpp
     )
     target_link_libraries(clashdev_tests PRIVATE clashdev_core GTest::gtest_main)
     target_compile_definitions(clashdev_tests PRIVATE

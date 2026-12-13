@@ -104,6 +104,49 @@ struct EconomyConfig {
     int32_t forest_edge_bonus_bp = 10000;
 };
 
+struct CampaignConstantsConfig {
+    int32_t star1_pct_loot = 20;
+    int32_t star2_pct_loot = 50;
+    int32_t star3_pct_loot = 100;
+    int32_t replay_loot_bp = 3500;
+    std::map<int32_t, int32_t> replay_star_fraction_bp;
+    std::vector<int32_t> replay_fatigue_bp;
+    int32_t replay_window_sec = 3600;
+};
+
+struct CampaignStructureSpec {
+    std::string type;
+    int32_t level = 1;
+    int32_t x = 0;
+    int32_t y = 0;
+};
+
+struct CampaignWallsSpec {
+    int32_t level = 0;
+    std::vector<std::pair<int32_t, int32_t>> tiles;
+};
+
+struct CampaignMonsterSpec {
+    std::string type;
+    int32_t level = 1;
+    int32_t x = 0;
+    int32_t y = 0;
+};
+
+struct CampaignLevelDef {
+    int32_t id = 0;
+    int32_t act = 1;
+    std::string name;
+    int32_t recommended_th = 1;
+    int32_t difficulty_tier = 1;
+    bool is_boss = false;
+    std::string tent;
+    std::vector<CampaignStructureSpec> structures;
+    CampaignWallsSpec walls;
+    std::vector<CampaignMonsterSpec> monsters;
+    ResourceCost first_clear_loot;
+};
+
 struct ConstantsConfig {
     int32_t tick_hz = 20;
     int32_t tick_ms = 50;
@@ -161,6 +204,8 @@ struct ConstantsConfig {
     int32_t barracks_housing_per_level = 6;
     int32_t barracks_queue_base = 4;
     int32_t barracks_train_speedup_bp_per_level = 500;
+
+    CampaignConstantsConfig campaign;
 
     int32_t builder_hut_cost_n_scaling_bp = 16500;
 };
@@ -304,6 +349,8 @@ public:
     const HeroDef& hero() const { return hero_; }
     int32_t heroBaseHp() const { return hero_.base_hp; }
     const MonsterDef* findMonster(const std::string& type) const;
+    const std::vector<CampaignLevelDef>& campaignLevels() const { return campaign_levels_; }
+    const CampaignLevelDef* findCampaignLevel(int32_t levelId) const;
 
     const TownHallLimit& thLimit(int32_t thLevel) const;
     int32_t maxTownHallLevel() const { return max_th_level_; }
@@ -361,6 +408,7 @@ private:
     int32_t max_th_level_ = 1;
     TownHallLimit empty_th_limit_;
 
+    std::vector<CampaignLevelDef> campaign_levels_;
     std::vector<TerrainType> terrain_grid_;
 };
 

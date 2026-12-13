@@ -283,6 +283,29 @@ GameConfig GameConfig::load(const std::string& configJson, const std::string& ca
             reqOk = false;
         }
 
+        if (c.contains("campaign") && c["campaign"].is_object()) {
+            const auto& cm = c["campaign"];
+            readRequiredNum(cm, "star1_pct_loot", cfg.constants_.campaign.star1_pct_loot, reqOk);
+            readRequiredNum(cm, "star2_pct_loot", cfg.constants_.campaign.star2_pct_loot, reqOk);
+            readRequiredNum(cm, "star3_pct_loot", cfg.constants_.campaign.star3_pct_loot, reqOk);
+            readRequiredNum(cm, "replay_loot_bp", cfg.constants_.campaign.replay_loot_bp, reqOk);
+            readRequiredNum(cm, "replay_window_sec", cfg.constants_.campaign.replay_window_sec, reqOk);
+            if (cm.contains("replay_star_fraction_bp") && cm["replay_star_fraction_bp"].is_object()) {
+                for (auto it = cm["replay_star_fraction_bp"].begin();
+                     it != cm["replay_star_fraction_bp"].end(); ++it) {
+                    int32_t starKey = 0;
+                    if (parseInt32Strict(it.key(), starKey)) {
+                        cfg.constants_.campaign.replay_star_fraction_bp[starKey] = it.value().get<int32_t>();
+                    }
+                }
+            }
+            if (cm.contains("replay_fatigue_bp") && cm["replay_fatigue_bp"].is_array()) {
+                cfg.constants_.campaign.replay_fatigue_bp = parseInt32Array(cm["replay_fatigue_bp"]);
+            }
+        } else {
+            reqOk = false;
+        }
+
         if (c.contains("worker") && c["worker"].is_object()) {
             const auto& w = c["worker"];
             if (w.contains("hire_cost") && w["hire_cost"].is_object()) {
@@ -696,6 +719,58 @@ GameConfig GameConfig::load(const std::string& configJson, const std::string& ca
         }
     }
 
+    // Parse campaign_levels.json when provided
+    const nlohmann::json campRoot = nlohmann::json::parse(campaignJson, nullptr, false);
+    if (campRoot.is_object() && campRoot.contains("levels") && campRoot["levels"].is_array()) {
+        for (const auto& lv : campRoot["levels"]) {
+            if (!lv.is_object()) continue;
+            CampaignLevelDef def;
+            def.id = lv.value("id", 0);
+            def.act = lv.value("act", 1);
+            def.name = lv.value("name", "");
+            def.recommended_th = lv.value("recommended_th", 1);
+            def.difficulty_tier = lv.value("difficulty_tier", 1);
+            def.is_boss = lv.value("is_boss", false);
+            def.tent = lv.value("tent", "command_tent");
+            if (lv.contains("structures") && lv["structures"].is_array()) {
+                for (const auto& st : lv["structures"]) {
+                    CampaignStructureSpec ss;
+                    ss.type = st.value("type", "");
+                    ss.level = st.value("level", 1);
+                    ss.x = st.value("x", 0);
+                    ss.y = st.value("y", 0);
+                    def.structures.push_back(ss);
+                }
+            }
+            if (lv.contains("walls") && lv["walls"].is_object()) {
+                def.walls.level = lv["walls"].value("level", 0);
+                if (lv["walls"].contains("tiles") && lv["walls"]["tiles"].is_array()) {
+                    for (const auto& wt : lv["walls"]["tiles"]) {
+                        if (wt.is_array() && wt.size() >= 2) {
+                            def.walls.tiles.emplace_back(wt[0].get<int32_t>(), wt[1].get<int32_t>());
+                        }
+                    }
+                }
+            }
+            if (lv.contains("monsters") && lv["monsters"].is_array()) {
+                for (const auto& mn : lv["monsters"]) {
+                    CampaignMonsterSpec ms;
+                    ms.type = mn.value("type", "");
+                    ms.level = mn.value("level", 1);
+                    ms.x = mn.value("x", 0);
+                    ms.y = mn.value("y", 0);
+                    def.monsters.push_back(ms);
+                }
+            }
+            if (lv.contains("first_clear_loot")) {
+                def.first_clear_loot = parseCost(lv["first_clear_loot"]);
+            }
+            cfg.campaign_levels_.push_back(std::move(def));
+        }
+        std::sort(cfg.campaign_levels_.begin(), cfg.campaign_levels_.end(),
+                  [](const CampaignLevelDef& a, const CampaignLevelDef& b) { return a.id < b.id; });
+    }
+
     cfg.valid_ = reqOk &&
                  !cfg.buildings_by_name_.empty() &&
                  !cfg.tables_.cost_scale_bp.empty() &&
@@ -738,6 +813,15 @@ const MonsterDef* GameConfig::findMonster(const std::string& type) const {
         return nullptr;
     }
     return &it->second;
+}
+
+const CampaignLevelDef* GameConfig::findCampaignLevel(int32_t levelId) const {
+    for (const auto& lv : campaign_levels_) {
+        if (lv.id == levelId) {
+            return &lv;
+        }
+    }
+    return nullptr;
 }
 
 bool GameConfig::isWalkableTile(int32_t x, int32_t y) const {
