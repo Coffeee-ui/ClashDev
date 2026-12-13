@@ -2,6 +2,23 @@
 
 All notable changes to ClashDev are recorded here. Format: [Keep a Changelog](https://keepachangelog.com), versioning: [SemVer](https://semver.org). Newest first. Every behavior, data, docs or build change gets an entry in the same commit series and cites the SPEC section (for example `§19.8`).
 
+## [Unreleased]
+
+### Fixed
+- **F-001** Strict type-checked JSON parsing (`json_helpers.h`) across `Engine`, `SaveMigrator` / `loadWithChecksum`, `GameConfig`, and `Snapshot` so malformed or type-confused command/save/config payloads return `ERR_BAD_PARAMS` or `ERR_SAVE_CORRUPT` cleanly without throwing C++ `nlohmann::json::type_error` exceptions (`§26.1–26.3`, `§28.1–28.2`).
+- **F-002** `UpdateManager` now records `stagedPatchVersion` only after `BundleInstallResult.Success`, permits manual *Check for updates now* retries after a prior background install failure, and preserves `OtaStatus.BundleReadyNextRestart` while a staged patch awaits cold start (`§27.3`, `§30.6`).
+- **F-003** Moved remaining Mortar splash/falloff/knockback parameters and Wave Director BDS/budget/batch limits into `game_config.json` (synced with `cloud/configs/game_config.json` and `cloud/manifest.json` SHA-256), `GameConfig`, `battle.cpp`, `wave_director.cpp`, `builder_queue.cpp`, and `army.cpp` (`§19`, `§21.5`, `§22.1–22.2`, `§27.4`).
+- **F-004** Enabled offline-first GoogleTest auto-detection in `core/CMakeLists.txt` (`third_party/googletest`, `build/gtest-src/googletest-1.15.2`, `build/_deps/googletest-src`) with MSVC `/w14244` narrowing-conversion warning parity (`§16.2`, `§16.5`).
+- **F-005** Added `app/proguard-rules.pro` keeping `NativeEngine` JNI symbols and `@kotlinx.serialization.Serializable` metadata, wired into `app/build.gradle.kts` release builds (`§16.2`, `§29.3`).
+- **F-006** Bounded `EngineHost` `CompletableDeferred` posts against handler rejection during shutdown, bounded `LanService` `runBlocking` bridge calls with `withTimeoutOrNull`, and replaced unbounded `LanServer` cached threads/maps with a fixed pool and capacity/TTL-bounded snapshot tracking (`§25.2`, `§25.7`, `§29.2`).
+- **F-007** Updated `ColdStartAndOfflineFlowTest` to tap `GameSurfaceView` and confirm placing an Archer Tower before verifying offline save/resume persistence (`§31.2`).
+- **F-008** Added `android:usesCleartextTraffic="false"` to `AndroidManifest.xml` (`§16.4`, `§25`, `§27`).
+- **F-009** Updated `BuilderQueue::isQueueEntryRunnable` to evaluate `gold_mine_cap` and refactored `BuilderQueue::tick` to step synchronously up to each project completion/dispatch-wait event before promoting queued work (`§19.5`, `§19.8`).
+- **F-010** Passed Mortar source coordinates to `applyDamageToUnit` on splash impact so Spartans apply their 180° frontal ranged shield mitigation (`§21.5`).
+- **F-011** Flushed `saveNowInternal()` in `EngineHost.onActivityPause()` during `GameSessionMode.BASE` (`§26.2`).
+- **F-012** Removed 4 unused strings from `strings.xml` and scoped `tools:ignore="UnusedResources"` strictly to catalog `desc_*` strings (`§30.3`).
+- **F-013** Derived unassigned worker/builder fallback coordinates in `Engine::fillRender` from Town Hall/map dimensions, and capped consecutive visit-mode socket read timeouts in `LanServer` (`§25.2`, `§29.4`).
+
 ## [1.0.0] - 2026-12-13
 
 ### Added
