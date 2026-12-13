@@ -5,6 +5,9 @@ All notable changes to ClashDev are recorded here. Format: [Keep a Changelog](ht
 ## [Unreleased]
 
 ### Added
+- Phase F GitHub Cloud OTA Ed25519 manifest verification (`ManifestVerifier` with Google Tink `Ed25519Verify`), `3,000 ms` manifest check & `15,000 ms` per-file downloader, atomic `dlc_cache/staging/<patch>/` -> `dlc_cache/current/` bundle installer (`BundleInstaller`) with zip-slip/symlink/`64 MB` bomb guards, and cold-boot `ConfigRepository` cascade (`§15`, `§16.2`, `§26.4`, `§27.1–27.3`, `§29.2`, `§31.2`).
+- Phase F dual-flavor `ApkInstaller` (`github` `FileProvider` + `REQUEST_INSTALL_PACKAGES` vs. `play` `market://` redirect omitting `REQUEST_INSTALL_PACKAGES`), `UpdateManager`, `UpdateDialog`, and `SettingsDialog` `"Check for updates now"` hook (`§15.2`, `§16.3–16.4`, `§30.1`, `§30.3`, `§30.6`, `DESIGN.md §2`, `§4`, `§6.1`).
+- Phase F `cloud/` reference mirror (`manifest.json`, `configs/`) and pure-Python RFC 8032 Ed25519 host signing helper (`tools/sign_manifest.py`) plus JUnit 5 `ManifestVerifierTest` & `BundleInstallerTest` (`§16.5`, `§27.2`, `§31.2`).
 - Phase E C++17 `BaseSnapshot` serializer & strict validator (`Snapshot::make`, `Snapshot::validate`, bounded GZIP) and deterministic headless LAN replay verification (`verifyLanResult`, `buildSnapshot`, `lanResultHash`) wired via `jni_bridge.cpp` (`§25.3–25.4`, `§29.1`, `§29.3`, `§31.2`).
 - Phase E LAN battle commands & rules (`BATTLE_BEGIN_LAN`, `LAN_RESULT_APPLIED`, `lan_snapshot_meta`, Victory Chest `10 min` prod + `2 * stars` Gold capped at `5 / 24h`, `60 min` peer cooldown `ERR_COOLDOWN`, `900 s` defender shield, and `"lan_attack"` `BattleCheckpoint` mode) (`§10`, `§21.6`, `§21.9`, `§25.5–25.6`, `§26.5`, `§28.1–28.2`).
 - Phase E Kotlin `_clashdev._tcp` mDNS discovery (`LanDiscovery` with `MulticastLock`, API >= 34 `registerServiceInfoCallback`, API < 34 FIFO resolver, API >= 37 `ACCESS_LOCAL_NETWORK`), TCP framing & streaming 65,536 B GZIP bomb protection (`LanProtocol`, `LanServer` 2-peer cap, `LanClient`, `LanService`) with `LanProtocolTest` & `BattleCheckpointTest` (`§25.1–25.2`, `§25.7–25.8`, `§31.2`).
@@ -33,6 +36,7 @@ All notable changes to ClashDev are recorded here. Format: [Keep a Changelog](ht
 - Prevented a target killed earlier in the same 20 Hz tick (before `processDeaths`) from awarding duplicate `XP_kill` on a second hit (`§21.1`, `§21.6`), and applied target armor mitigation to Siege Titan `slam` damage (`§21.5`), updating golden vector `B1` (`seed=42`) to `0x32de43873ba02236` per `AGENTS.md §7`.
 
 ### Docs
+- Added `docs/srs/phase-f-github-ota.md` (with verified acceptance checklist) and `cloud/README.md` (`§15`, `§16.2–16.5`, `§27`, `§30.1`, `§30.6`).
 - Added `docs/srs/phase-e-lan-multiplayer.md` (with verified acceptance checklist) and logged `OQ-007` (`§21.7`, `§25.4–25.5` LAN `town_hall` 2-star rule) in `docs/OPEN_QUESTIONS.md`.
 - Added `docs/srs/phase-d-campaign-xp.md` (with verified acceptance checklist), recorded Campaign Level 10 `seed=42` golden battle hash (`0xb1718f7964857f25`) and updated `B1` (`0x32de43873ba02236`) in `docs/GOLDEN_VECTORS.md` (`§21`, `§23`, `§31.2`).
 - Added `docs/srs/phase-c-army-battle-raids.md` (with verified acceptance checklist), recorded Phase C determinism golden battle `seed=42` (`state_hash = 0xc8c130b2a029a446`) in `docs/GOLDEN_VECTORS.md` (`§21`, `§31.2`), and resolved `OQ-006` (`§21.5`, `§27.4` `goblin_slinger` `proj_speed`) in `docs/OPEN_QUESTIONS.md`.

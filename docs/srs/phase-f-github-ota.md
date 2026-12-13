@@ -25,16 +25,16 @@ Implement the GitHub Cloud Over-The-Air (OTA) signed manifest verifier (`Manifes
 
 ## Acceptance Criteria
 
-- [ ] No Ed25519 private key or keystore committed anywhere (`AGENTS.md §1.7`); only `BuildConfig.OTA_PUBLIC_KEY_B64` is compiled into the app
-- [ ] `HttpsURLConnection`, Tink `Ed25519Verify`, `MessageDigest`, and `java.util.zip` used exclusively (no OkHttp or extra HTTP/ZIP deps)
-- [ ] `ManifestVerifier` verifies detached 64-byte Base64 Ed25519 signatures and rejects tampered manifests, corrupted signatures, wrong public keys, mismatched `schema_version` / `engine_version`, `min_app_version_code > currentVersionCode`, and unsafe file paths
-- [ ] `BundleInstaller` downloads into `dlc_cache/staging/<patch>/`, verifies all SHA-256 digests, rejects zip-slip (`../`, absolute paths, symlinks, `> 64 MB` unpacked size), and atomically swaps to `dlc_cache/current/` without modifying live session state
-- [ ] `ConfigRepository` resolves `dlc_cache/current/` only on cold boot when signature, `schema_version`, `min_app_version_code`, all SHA-256s, and `data_patch_version > bundled` pass, falling back completely to `assets/` on corruption or version mismatch
-- [ ] `github` flavor downloads & verifies `apk_sha256` before launching `FileProvider` APK installer; `play` flavor opens `market://` / Play Store URL and merged `playDebug` manifest contains **no** `REQUEST_INSTALL_PACKAGES`
-- [ ] `UpdateDialog` and `SettingsDialog` `"Check for updates now"` use `DESIGN.md` tokens and `strings.xml`
-- [ ] `ManifestVerifierTest.kt` and `BundleInstallerTest.kt` (JUnit 5) plus all existing C++ (47) and Kotlin (18) tests pass
-- [ ] `:app:assembleGithubDebug`, `:app:assemblePlayDebug`, `:app:testGithubDebugUnitTest`, `:app:testPlayDebugUnitTest`, `:app:lintGithubDebug`, and `:app:lintPlayDebug` pass cleanly
-- [ ] `CHANGELOG.md` updated and `feat/phase-f-github-ota` left unmerged for review
+- [x] No Ed25519 private key or keystore committed anywhere (`AGENTS.md §1.7`); only `BuildConfig.OTA_PUBLIC_KEY_B64` is compiled into the app
+- [x] `HttpsURLConnection`, Tink `Ed25519Verify`, `MessageDigest`, and `java.util.zip` used exclusively (no OkHttp or extra HTTP/ZIP deps)
+- [x] `ManifestVerifier` verifies detached 64-byte Base64 Ed25519 signatures and rejects tampered manifests, corrupted signatures, wrong public keys, mismatched `schema_version` / `engine_version`, `min_app_version_code > currentVersionCode`, and unsafe file paths
+- [x] `BundleInstaller` downloads into `dlc_cache/staging/<patch>/`, verifies all SHA-256 digests, rejects zip-slip (`../`, absolute paths, symlinks, `> 64 MB` unpacked size), and atomically swaps to `dlc_cache/current/` without modifying live session state
+- [x] `ConfigRepository` resolves `dlc_cache/current/` only on cold boot when signature, `schema_version`, `min_app_version_code`, all SHA-256s, and `data_patch_version > bundled` pass, falling back completely to `assets/` on corruption or version mismatch
+- [x] `github` flavor downloads & verifies `apk_sha256` before launching `FileProvider` APK installer; `play` flavor opens `market://` / Play Store URL and merged `playDebug` manifest contains **no** `REQUEST_INSTALL_PACKAGES`
+- [x] `UpdateDialog` and `SettingsDialog` `"Check for updates now"` use `DESIGN.md` tokens and `strings.xml`
+- [x] `ManifestVerifierTest.kt` and `BundleInstallerTest.kt` (JUnit 5) plus all existing C++ (47) and Kotlin (18) tests pass
+- [x] `:app:assembleGithubDebug`, `:app:assemblePlayDebug`, `:app:testGithubDebugUnitTest`, `:app:testPlayDebugUnitTest`, `:app:lintGithubDebug`, and `:app:lintPlayDebug` pass cleanly
+- [x] `CHANGELOG.md` updated and `feat/phase-f-github-ota` left unmerged for review
 
 ## Test Suites
 
