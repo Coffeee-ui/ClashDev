@@ -37,14 +37,14 @@ Implement the Android Kotlin 2.x shell (`:app`), C++ JNI bridge (`jni_bridge.cpp
 
 ## Acceptance Criteria
 
-- [ ] `core/src/jni_bridge.cpp` and `Engine::fillRender` (`CDRB` 16 B header + 32 B records) compile with 0 warnings under MSVC `/W4 /WX` and Android NDK Clang `-Wall -Wextra -Wconversion -Werror -fno-rtti`
-- [ ] `render_buffer_test.cpp` passes under `ctest` (CDRB magic, alignment, building/civilian records, `build_menu` & `building_info` queries, truncation safety)
-- [ ] Gradle Kotlin DSL (`settings.gradle.kts`, `build.gradle.kts`, `app/build.gradle.kts`) builds `:app:assembleGithubDebug` and `:app:assemblePlayDebug` with Kotlin `-Werror`
-- [ ] `play` flavor merged manifest does NOT contain `REQUEST_INSTALL_PACKAGES`; `github` flavor merged manifest does
-- [ ] `AtomicSaveRepositoryTest.kt` and `ClockOfflineDeltaTest.kt` (JUnit 5) pass under `./gradlew :app:testGithubDebugUnitTest`
-- [ ] `./gradlew :app:lintGithubDebug` passes with no new warnings
-- [ ] Zero gameplay logic in Kotlin; zero hardcoded colors/dp/sp/UI strings in composables (`DESIGN.md §2` tokens and `strings.xml` only)
-- [ ] `CHANGELOG.md` updated
+- [x] `core/src/jni_bridge.cpp` and `Engine::fillRender` (`CDRB` 16 B header + 32 B records) compile with 0 warnings under MSVC `/W4 /WX` and Android NDK Clang `-Wall -Wextra -Wconversion -Werror -fno-rtti`
+- [x] `render_buffer_test.cpp` passes under `ctest` (CDRB magic, alignment, building/civilian records, `build_menu` & `building_info` queries, truncation safety)
+- [x] Gradle Kotlin DSL (`settings.gradle.kts`, `build.gradle.kts`, `app/build.gradle.kts`) builds `:app:assembleGithubDebug` and `:app:assemblePlayDebug` with Kotlin `-Werror`
+- [x] `play` flavor merged manifest does NOT contain `REQUEST_INSTALL_PACKAGES`; `github` flavor merged manifest does
+- [x] `AtomicSaveRepositoryTest.kt` and `ClockOfflineDeltaTest.kt` (JUnit 5) pass under `./gradlew :app:testGithubDebugUnitTest`
+- [x] `./gradlew :app:lintGithubDebug` passes with no new warnings
+- [x] Zero gameplay logic in Kotlin; zero hardcoded colors/dp/sp/UI strings in composables (`DESIGN.md §2` tokens and `strings.xml` only)
+- [x] `CHANGELOG.md` updated
 
 ## Test Suites
 
