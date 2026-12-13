@@ -1,0 +1,542 @@
+package dev.clashdev.game.ui.components
+
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import dev.clashdev.game.R
+import dev.clashdev.game.engine.ActiveProjectUi
+import dev.clashdev.game.engine.CostUi
+import dev.clashdev.game.engine.ResourceTotalsUi
+import dev.clashdev.game.ui.theme.ClashDevColors
+import dev.clashdev.game.ui.theme.ClashDevDimens
+import dev.clashdev.game.ui.theme.ClashDevShapes
+import dev.clashdev.game.ui.theme.ClashDevTheme
+
+@StringRes
+fun buildingNameRes(type: String): Int = when (type) {
+    "town_hall" -> R.string.name_town_hall
+    "builder_hut" -> R.string.name_builder_hut
+    "wall" -> R.string.name_wall
+    "barracks" -> R.string.name_barracks
+    "farm" -> R.string.name_farm
+    "fishing_port" -> R.string.name_fishing_port
+    "woodcutter" -> R.string.name_woodcutter
+    "miner" -> R.string.name_miner
+    "ancient_gold_mine" -> R.string.name_ancient_gold_mine
+    "archer_tower" -> R.string.name_archer_tower
+    "cannon" -> R.string.name_cannon
+    "mortar" -> R.string.name_mortar
+    else -> R.string.name_town_hall
+}
+
+@StringRes
+fun buildingDescRes(type: String): Int = when (type) {
+    "town_hall" -> R.string.desc_town_hall
+    "builder_hut" -> R.string.desc_builder_hut
+    "wall" -> R.string.desc_wall
+    "barracks" -> R.string.desc_barracks
+    "farm" -> R.string.desc_farm
+    "fishing_port" -> R.string.desc_fishing_port
+    "woodcutter" -> R.string.desc_woodcutter
+    "miner" -> R.string.desc_miner
+    "ancient_gold_mine" -> R.string.desc_ancient_gold_mine
+    "archer_tower" -> R.string.desc_archer_tower
+    "cannon" -> R.string.desc_cannon
+    "mortar" -> R.string.desc_mortar
+    else -> R.string.desc_town_hall
+}
+
+@StringRes
+fun workerNameRes(kind: String): Int = when (kind) {
+    "farmer" -> R.string.name_farmer
+    "fisherman" -> R.string.name_fisherman
+    "gold_miner" -> R.string.name_gold_miner
+    else -> R.string.name_farmer
+}
+
+@StringRes
+fun errorStringRes(code: String): Int = when (code) {
+    "ERR_BAD_PARAMS" -> R.string.err_bad_params
+    "ERR_UNKNOWN_CMD" -> R.string.err_unknown_cmd
+    "ERR_NOT_FOUND" -> R.string.err_not_found
+    "ERR_BAD_TERRAIN" -> R.string.err_terrain
+    "ERR_OVERLAP" -> R.string.err_overlap
+    "ERR_LIMIT" -> R.string.err_limit
+    "ERR_NEEDS_QUARRY" -> R.string.err_needs_quarry
+    "ERR_NEEDS_COAST" -> R.string.err_needs_coast
+    "ERR_NOT_PLACEABLE" -> R.string.err_not_placeable
+    "ERR_BUSY" -> R.string.err_busy
+    "ERR_INSUFFICIENT_RESOURCES" -> R.string.err_insufficient
+    "ERR_QUEUE_FULL" -> R.string.err_queue_full
+    "ERR_TH_REQUIRED" -> R.string.err_th_required
+    "ERR_TH_BUSY" -> R.string.err_th_busy
+    "ERR_MAX_LEVEL" -> R.string.err_max_level
+    "ERR_NO_FREE_BUILDER" -> R.string.err_no_free_builder
+    "ERR_NO_SLOT" -> R.string.err_no_slot
+    "ERR_HOUSING_FULL" -> R.string.err_housing
+    "ERR_LOCKED" -> R.string.err_locked
+    "ERR_WRONG_STATE" -> R.string.err_wrong_state
+    "ERR_COOLDOWN" -> R.string.err_cooldown
+    "ERR_SNAPSHOT_INVALID" -> R.string.err_snapshot_invalid
+    "ERR_SAVE_TOO_NEW" -> R.string.err_save_too_new
+    "ERR_SAVE_CORRUPT" -> R.string.err_save_corrupt
+    else -> R.string.err_internal
+}
+
+@DrawableRes
+fun crestDrawableRes(crestId: String): Int = when (crestId) {
+    "axe_01" -> R.drawable.ic_crest_axe
+    "crown_01" -> R.drawable.ic_crest_crown
+    "wolf_01" -> R.drawable.ic_crest_wolf
+    "tower_01" -> R.drawable.ic_crest_tower
+    "flame_01" -> R.drawable.ic_crest_flame
+    else -> R.drawable.ic_crest_shield
+}
+
+@StringRes
+fun crestLabelRes(crestId: String): Int = when (crestId) {
+    "axe_01" -> R.string.crest_axe_01
+    "crown_01" -> R.string.crest_crown_01
+    "wolf_01" -> R.string.crest_wolf_01
+    "tower_01" -> R.string.crest_tower_01
+    "flame_01" -> R.string.crest_flame_01
+    else -> R.string.crest_shield_01
+}
+
+fun formatDurationSec(totalSec: Int): String {
+    val s = totalSec.coerceAtLeast(0)
+    val h = s / 3600
+    val m = (s % 3600) / 60
+    val sec = s % 60
+    return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%02d:%02d".format(m, sec)
+}
+
+/**
+ * Status badge pill matching DESIGN.md §4 (`StatusBadgePill`).
+ */
+@Composable
+fun StatusBadgePill(
+    text: String,
+    modifier: Modifier = Modifier,
+    borderColor: Color = ClashDevColors.borderGold,
+    containerColor: Color = ClashDevColors.surfacePanelTranslucent,
+    textColor: Color = ClashDevColors.textPrimary,
+    onClick: (() -> Unit)? = null,
+) {
+    Surface(
+        modifier = modifier
+            .height(ClashDevDimens.statusPillHeight)
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(onClick = onClick)
+                } else {
+                    Modifier
+                },
+            ),
+        shape = ClashDevShapes.pill,
+        color = containerColor,
+        border = BorderStroke(ClashDevDimens.strokeThin, borderColor),
+    ) {
+        Box(
+            modifier = Modifier.padding(horizontal = ClashDevDimens.md),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = text,
+                style = ClashDevTheme.typography.hudCounter,
+                color = textColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/**
+ * 4 horizontal resource pills with tap-to-toggle hourly rate (DESIGN.md §4 `ResourcePillBar`).
+ */
+@Composable
+fun ResourcePillBar(
+    resources: ResourceTotalsUi,
+    modifier: Modifier = Modifier,
+) {
+    var showRates by remember { mutableStateOf(false) }
+    Row(
+        modifier = modifier.clickable { showRates = !showRates },
+        horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ResourcePill(
+            label = stringResource(R.string.res_wood),
+            amount = resources.wood,
+            rateHr = resources.woodRateHr,
+            showRate = showRates,
+            dotColor = ClashDevColors.resWood,
+        )
+        ResourcePill(
+            label = stringResource(R.string.res_stone),
+            amount = resources.stone,
+            rateHr = resources.stoneRateHr,
+            showRate = showRates,
+            dotColor = ClashDevColors.resStone,
+        )
+        ResourcePill(
+            label = stringResource(R.string.res_food),
+            amount = resources.food,
+            rateHr = resources.foodRateHr,
+            showRate = showRates,
+            dotColor = ClashDevColors.resFood,
+        )
+        ResourcePill(
+            label = stringResource(R.string.res_gold),
+            amount = resources.gold,
+            rateHr = resources.goldRateHr,
+            showRate = showRates,
+            dotColor = ClashDevColors.resGold,
+        )
+    }
+}
+
+@Composable
+private fun ResourcePill(
+    label: String,
+    amount: Long,
+    rateHr: Long,
+    showRate: Boolean,
+    dotColor: Color,
+) {
+    Surface(
+        shape = ClashDevShapes.pill,
+        color = ClashDevColors.surfacePanelTranslucent,
+        border = BorderStroke(ClashDevDimens.strokeThin, ClashDevColors.borderDefault),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = ClashDevDimens.md, vertical = ClashDevDimens.xs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.xs),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(ClashDevDimens.resDotSize)
+                    .clip(ClashDevShapes.pill)
+                    .background(dotColor),
+            )
+            Column {
+                Text(
+                    text = "$label: $amount",
+                    style = ClashDevTheme.typography.hudCounter,
+                    maxLines = 1,
+                )
+                if (showRate) {
+                    Text(
+                        text = stringResource(R.string.rate_per_hour_fmt, rateHr),
+                        style = ClashDevTheme.typography.microBadge,
+                        color = ClashDevColors.textSecondary,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 56dp x 56dp corner thumb button (DESIGN.md §4 `ThumbActionButton`, SPEC §30.2).
+ */
+@Composable
+fun ThumbActionButton(
+    label: String,
+    @DrawableRes iconRes: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    highlighted: Boolean = false,
+    enabled: Boolean = true,
+) {
+    val border = if (highlighted) ClashDevColors.accentPrimary else ClashDevColors.borderGold
+    val bg = if (enabled) ClashDevColors.surfacePanelTranslucent else ClashDevColors.surfaceCardMuted
+    Surface(
+        modifier = modifier
+            .size(ClashDevDimens.thumbButtonSize)
+            .alpha(if (enabled) 1f else 0.55f)
+            .clickable(enabled = enabled, onClick = onClick),
+        shape = ClashDevShapes.thumbButton,
+        color = bg,
+        border = BorderStroke(ClashDevDimens.strokeGold, border),
+    ) {
+        Column(
+            modifier = Modifier.padding(ClashDevDimens.xs),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = label,
+                tint = ClashDevColors.accentGold,
+                modifier = Modifier.size(ClashDevDimens.iconThumb),
+            )
+            Text(
+                text = label,
+                style = ClashDevTheme.typography.microBadge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/**
+ * 48dp primary CTA button (DESIGN.md §4 `TactilePrimaryButton`).
+ */
+@Composable
+fun TactilePrimaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    containerColor: Color = ClashDevColors.accentPrimary,
+    contentColor: Color = ClashDevColors.textPrimary,
+    disabledReason: String? = null,
+) {
+    Column(modifier = modifier) {
+        Button(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = ClashDevDimens.buttonHeight),
+            shape = ClashDevShapes.card,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = containerColor,
+                contentColor = contentColor,
+                disabledContainerColor = ClashDevColors.surfaceCardMuted,
+                disabledContentColor = ClashDevColors.textSecondary,
+            ),
+            contentPadding = PaddingValues(horizontal = ClashDevDimens.md, vertical = ClashDevDimens.sm),
+        ) {
+            Text(
+                text = text,
+                style = ClashDevTheme.typography.cardTitle,
+                color = if (enabled) contentColor else ClashDevColors.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (!enabled && !disabledReason.isNullOrEmpty()) {
+            Spacer(modifier = Modifier.height(ClashDevDimens.xs))
+            Text(
+                text = disabledReason,
+                style = ClashDevTheme.typography.microBadge,
+                color = ClashDevColors.accentDanger,
+            )
+        }
+    }
+}
+
+@Composable
+fun CostSummaryRow(cost: CostUi, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (cost.wood > 0L) CostChip(stringResource(R.string.res_wood), cost.wood, ClashDevColors.resWood)
+        if (cost.stone > 0L) CostChip(stringResource(R.string.res_stone), cost.stone, ClashDevColors.resStone)
+        if (cost.food > 0L) CostChip(stringResource(R.string.res_food), cost.food, ClashDevColors.resFood)
+        if (cost.gold > 0L) CostChip(stringResource(R.string.res_gold), cost.gold, ClashDevColors.resGold)
+    }
+}
+
+@Composable
+private fun CostChip(label: String, value: Long, color: Color) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.xs),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(ClashDevDimens.resDotSize)
+                .clip(ClashDevShapes.pill)
+                .background(color),
+        )
+        Text(
+            text = "$label $value",
+            style = ClashDevTheme.typography.microBadge,
+        )
+    }
+}
+
+/**
+ * Active construction/upgrade card matching DESIGN.md §4 (`BuilderProgressCard`) & REF-03.
+ */
+@Composable
+fun BuilderProgressCard(
+    project: ActiveProjectUi,
+    canAddBuilder: Boolean,
+    onAddBuilder: () -> Unit,
+    onFinishNow: () -> Unit,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = ClashDevShapes.card,
+        color = ClashDevColors.surfaceCard,
+        border = BorderStroke(ClashDevDimens.strokeCard, ClashDevColors.borderDefault),
+    ) {
+        Column(modifier = Modifier.padding(ClashDevDimens.md)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "${stringResource(buildingNameRes(project.buildingType))} (${stringResource(R.string.level_fmt, project.targetLevel)})",
+                    style = ClashDevTheme.typography.cardTitle,
+                )
+                Text(
+                    text = formatDurationSec(project.displayRemainingSec),
+                    style = ClashDevTheme.typography.hudCounter,
+                    color = ClashDevColors.accentAmber,
+                )
+            }
+            Spacer(modifier = Modifier.height(ClashDevDimens.xs))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(ClashDevDimens.progressHeight)
+                    .clip(ClashDevShapes.pill)
+                    .background(ClashDevColors.surfaceCardMuted),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(if (project.paused) 0.2f else 0.65f)
+                        .height(ClashDevDimens.progressHeight)
+                        .clip(ClashDevShapes.pill)
+                        .background(if (project.paused) ClashDevColors.textSecondary else ClashDevColors.accentAmber),
+                )
+            }
+            Spacer(modifier = Modifier.height(ClashDevDimens.sm))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(
+                        R.string.builders_assigned_fmt,
+                        project.assignedBuilderIds.joinToString(", "),
+                    ),
+                    style = ClashDevTheme.typography.microBadge,
+                    color = ClashDevColors.textSecondary,
+                )
+                Surface(
+                    shape = ClashDevShapes.pill,
+                    color = ClashDevColors.accentAmber,
+                ) {
+                    Text(
+                        text = stringResource(R.string.speed_mult_fmt, project.speedBp / 10000f),
+                        style = ClashDevTheme.typography.microBadge,
+                        color = ClashDevColors.textOnGold,
+                        modifier = Modifier.padding(horizontal = ClashDevDimens.sm, vertical = ClashDevDimens.xs),
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(ClashDevDimens.sm))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.sm),
+            ) {
+                SmallActionPill(
+                    text = stringResource(R.string.btn_add_builder),
+                    enabled = canAddBuilder,
+                    bg = ClashDevColors.surfacePanel,
+                    border = ClashDevColors.borderGold,
+                    textColor = ClashDevColors.textPrimary,
+                    onClick = onAddBuilder,
+                    modifier = Modifier.weight(1f),
+                )
+                SmallActionPill(
+                    text = stringResource(R.string.finish_x_gold, project.finishGold),
+                    enabled = true,
+                    bg = ClashDevColors.accentGold,
+                    border = ClashDevColors.borderGold,
+                    textColor = ClashDevColors.textOnGold,
+                    onClick = onFinishNow,
+                    modifier = Modifier.weight(1f),
+                )
+                SmallActionPill(
+                    text = stringResource(R.string.btn_cancel_active),
+                    enabled = true,
+                    bg = ClashDevColors.surfacePanel,
+                    border = ClashDevColors.accentDanger,
+                    textColor = ClashDevColors.accentDanger,
+                    onClick = onCancel,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun SmallActionPill(
+    text: String,
+    enabled: Boolean,
+    bg: Color,
+    border: Color,
+    textColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .defaultMinSize(minHeight = ClashDevDimens.minTouchTarget)
+            .clip(ClashDevShapes.card)
+            .background(if (enabled) bg else ClashDevColors.surfaceCardMuted)
+            .border(ClashDevDimens.strokeThin, if (enabled) border else ClashDevColors.borderDefault, ClashDevShapes.card)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = ClashDevDimens.sm, vertical = ClashDevDimens.xs),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            style = ClashDevTheme.typography.microBadge,
+            color = if (enabled) textColor else ClashDevColors.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
