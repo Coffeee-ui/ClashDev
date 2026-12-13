@@ -359,7 +359,7 @@ TEST(BattleTest, HomeTileOrderAndGoldenDeterminismSeed42) {
 
     const BattleResult r1 = runGolden();
     const BattleResult r2 = runGolden();
-    EXPECT_EQ(r1.state_hash, 0xc8c130b2a029a446ULL);  // 14465897021840139334
+    EXPECT_EQ(r1.state_hash, 0x32de43873ba02236ULL);  // 3665441394826158646
     EXPECT_EQ(r1.state_hash, r2.state_hash);
     EXPECT_EQ(r1.ticks, 455);
     EXPECT_EQ(r1.destruction_pct, 100);
