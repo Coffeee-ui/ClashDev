@@ -1398,6 +1398,10 @@ void BattleSim::attackAll() {
         p.pre_armor_dmg = rawDmg;
         p.armor_pierce_bp = def->weapon.armor_pierce_bp;
         p.splash_radius_mt = def->weapon.splash_radius_mt;
+        p.inner_splash_radius_mt = def->weapon.inner_splash_radius_mt;
+        p.outer_falloff_bp = def->weapon.outer_falloff_bp;
+        p.knockback_max_armor_bp = def->weapon.knockback_max_armor_bp;
+        p.knockback_ticks = def->weapon.knockback_ticks;
         p.is_mortar = isMortar;
         p.is_tower = true;
         if (isMortar) {
@@ -1441,18 +1445,24 @@ void BattleSim::resolveProjectiles() {
 
         if (p.is_mortar) {
             const int64_t splashSq = static_cast<int64_t>(p.splash_radius_mt) * p.splash_radius_mt;
-            const int64_t innerSq = 1000LL * 1000LL;
+            const int64_t innerSq = static_cast<int64_t>(p.inner_splash_radius_mt) * p.inner_splash_radius_mt;
+            BattleUnitEntity pseudoTower;
+            pseudoTower.x_mt = p.source_x_mt;
+            pseudoTower.y_mt = p.source_y_mt;
+            pseudoTower.is_player_owned = false;
             for (auto& tu : units_) {
                 if (!tu.alive || !tu.deployed || tu.team == p.team) continue;
                 const int64_t d2 = distSqPointMt(p.target_x_mt, p.target_y_mt, tu.x_mt, tu.y_mt);
                 if (d2 > splashSq) continue;
-                const int32_t falloffDmg = (d2 <= innerSq) ? p.damage : static_cast<int32_t>(mul_bp(p.damage, 5000));
+                const int32_t falloffDmg = (d2 <= innerSq)
+                                               ? p.damage
+                                               : static_cast<int32_t>(mul_bp(p.damage, p.outer_falloff_bp));
                 const int32_t effArmor = std::max<int32_t>(0, tu.armor_bp - p.armor_pierce_bp);
                 const int32_t dmg = static_cast<int32_t>(std::max<int64_t>(1, mul_bp(falloffDmg, 10000 - effArmor)));
-                applyDamageToUnit(tu, dmg, falloffDmg, nullptr, true);
+                applyDamageToUnit(tu, dmg, falloffDmg, &pseudoTower, true);
 
-                // Knockback 1.0 tile away if armor <= 1500 bp and not heavy/boss (SPEC §21.5)
-                if (tu.alive && tu.armor_bp <= 1500 && !tu.is_heavy && !tu.is_boss) {
+                // Knockback 1.0 tile away if armor <= knockback_max_armor_bp and not heavy/boss (SPEC §21.5)
+                if (tu.alive && tu.armor_bp <= p.knockback_max_armor_bp && !tu.is_heavy && !tu.is_boss) {
                     int64_t kdx = static_cast<int64_t>(tu.x_mt) - p.source_x_mt;
                     int64_t kdy = static_cast<int64_t>(tu.y_mt) - p.source_y_mt;
                     const int64_t kd = static_cast<int64_t>(isqrt64(static_cast<uint64_t>(kdx * kdx + kdy * kdy)));
@@ -1464,10 +1474,10 @@ void BattleSim::resolveProjectiles() {
                             tu.y_mt = ny;
                         }
                     }
-                    tu.knockback_ticks = 6;
+                    tu.knockback_ticks = p.knockback_ticks;
                 }
             }
-            emitFx(3, p.target_x_mt, p.target_y_mt, 6);
+            emitFx(3, p.target_x_mt, p.target_y_mt, p.knockback_ticks);
         } else if (p.target_is_building) {
             BattleBuildingEntity* tb = findBuilding(p.target_entity_id);
             if (tb && !tb->destroyed) {

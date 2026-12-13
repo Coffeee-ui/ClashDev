@@ -398,5 +398,95 @@ TEST(BuilderQueueTest, SetDesiredBuildersReorderQueueWorkersAndBuilderHut2) {
     EXPECT_EQ(q["upgrade_queue"][1]["queue_id"], qFirst);
 }
 
+TEST(BuilderQueueTest, TypeConfusedDesiredBuildersReturnsErrBadParams) {
+    const GameConfig cfg = loadTestConfig();
+    ASSERT_TRUE(cfg.isValid());
+    Engine e = createStarterEngine(cfg);
+
+    // Must not throw nlohmann::json::type_error; must return ERR_BAD_PARAMS
+    const auto r1 = e.execute(R"({"cmd":"PLACE_BUILDING","type":"archer_tower","x":14,"y":14,"desired_builders":"two"})");
+    EXPECT_FALSE(r1.ok);
+    EXPECT_EQ(r1.code, "ERR_BAD_PARAMS");
+
+    const auto r2 = e.execute(R"({"cmd":"PLACE_WALL_LINE","tiles":[[10,10]],"desired_builders":true})");
+    EXPECT_FALSE(r2.ok);
+    EXPECT_EQ(r2.code, "ERR_BAD_PARAMS");
+
+    const auto r3 = e.execute(R"({"cmd":"PLACE_BUILDING","type":"archer_tower","x":14,"y":14,"requires_project_id":123})");
+    EXPECT_FALSE(r3.ok);
+    EXPECT_EQ(r3.code, "ERR_BAD_PARAMS");
+
+    const auto r4 = e.execute(R"({"cmd":"REBUILD_GOLD_MINE","desired_builders":{}})");
+    EXPECT_FALSE(r4.ok);
+    EXPECT_EQ(r4.code, "ERR_BAD_PARAMS");
+}
+
+TEST(BuilderQueueTest, LargeTickMultiCompletionPromotesWithExactRemainingTime) {
+    const GameConfig cfg = loadTestConfig();
+    ASSERT_TRUE(cfg.isValid());
+    Engine e = createStarterEngine(cfg);
+
+    GameState& st = const_cast<GameState&>(e.state());
+    // Give 2 builders (0 dispatch wait) and plenty of resources
+    st.builders = {
+        Builder{"bld_b1", "builder", "proj_1", 0},
+        Builder{"bld_b2", "builder", "proj_2", 0}
+    };
+    st.resources.wood_milli = 10000000;
+    st.resources.stone_milli = 10000000;
+
+    // Place two active wall constructs + one queued wall construct
+    Building w1{"bld_w1", "wall", 0, 10, 10, "constructing", {}};
+    Building w2{"bld_w2", "wall", 0, 11, 10, "constructing", {}};
+    Building w3{"bld_w3", "wall", 0, 12, 10, "constructing", {}};
+    st.buildings.push_back(w1);
+    st.buildings.push_back(w2);
+    st.buildings.push_back(w3);
+
+    ActiveProject p1;
+    p1.project_id = "proj_1";
+    p1.building_id = "bld_w1";
+    p1.building_type = "wall";
+    p1.action = "construct";
+    p1.target_level = 1;
+    p1.work_remaining_ms = 10000;  // Finishes at t = 10s
+    p1.desired_builders = 1;
+    p1.assigned_builder_ids = {"bld_b1"};
+
+    ActiveProject p2;
+    p2.project_id = "proj_2";
+    p2.building_id = "bld_w2";
+    p2.building_type = "wall";
+    p2.action = "construct";
+    p2.target_level = 1;
+    p2.work_remaining_ms = 50000;  // Finishes at t = 50s
+    p2.desired_builders = 1;
+    p2.assigned_builder_ids = {"bld_b2"};
+
+    st.active_projects = {p1, p2};
+
+    QueueEntry q3;
+    q3.queue_id = "que_3";
+    q3.building_id = "bld_w3";
+    q3.building_type = "wall";
+    q3.action = "construct";
+    q3.target_level = 1;
+    q3.grid_x = 12;
+    q3.grid_y = 10;
+    q3.desired_builders = 1;
+    q3.work_total_ms = 60000;  // Starts at t=10s + 2s dispatch = finishes at t=72s (< 100s)
+    st.upgrade_queue.push_back(q3);
+
+    // One large tick of 100 seconds must finish p1 (10s), promote q3, finish p2 (50s), and finish q3 (72s)
+    const auto ev = BuilderQueue::tick(st, cfg, 100000);
+    EXPECT_EQ(ev.size(), 3u);
+    EXPECT_TRUE(st.active_projects.empty());
+    EXPECT_TRUE(st.upgrade_queue.empty());
+    EXPECT_EQ(st.findBuilding("bld_w1")->state, "active");
+    EXPECT_EQ(st.findBuilding("bld_w2")->state, "active");
+    EXPECT_EQ(st.findBuilding("bld_w3")->state, "active");
+    EXPECT_EQ(st.findBuilding("bld_w3")->level, 1);
+}
+
 }  // namespace
 }  // namespace clashdev

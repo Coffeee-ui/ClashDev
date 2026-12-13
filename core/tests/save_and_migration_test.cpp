@@ -231,5 +231,33 @@ TEST(SaveAndMigrationTest, SetSettingValidationAndIdentityEdits) {
     EXPECT_EQ(hud["crest_id"].get<std::string>(), "crown_01");
 }
 
+TEST(SaveAndMigrationTest, TypeConfusedJsonReturnsErrSaveCorruptWithoutThrowing) {
+    const GameConfig cfg = loadTestConfig();
+    ASSERT_TRUE(cfg.isValid());
+    Engine e(cfg);
+
+    // 1. Legacy v0 save with type-confused resources and settings
+    const std::string badV0 = R"({
+        "resources": { "wood": [1, 2], "stone": 100 },
+        "town_hall_level": "one"
+    })";
+    EXPECT_EQ(e.loadSave(badV0), static_cast<int32_t>(ErrorCode::ERR_SAVE_CORRUPT));
+
+    // 2. Valid v1 base save mutated with type-confused building coordinate + matching checksum via serialized dump
+    ASSERT_TRUE(e.execute(R"({"cmd":"NEW_GAME","chief_name":"ChiefValen","village_name":"StoneHold","crest_id":"shield_01"})").ok);
+    nlohmann::json corruptedObj = toJson(e.state());
+    corruptedObj["buildings"][0]["grid_x"] = "not_an_int";
+    GameState parsedOut;
+    ErrorCode migErr = ErrorCode::OK;
+    const nlohmann::json mig = SaveMigrator::migrate(corruptedObj, &migErr);
+    EXPECT_EQ(migErr, ErrorCode::OK);
+    // Serialize via fromJson / loadWithChecksum path with type-confused value in v0 & v1:
+    EXPECT_EQ(e.loadSave(mig.dump()), static_cast<int32_t>(ErrorCode::ERR_SAVE_CORRUPT));
+    EXPECT_EQ(loadWithChecksum(R"({"meta":{"save_version":"one"}})", parsedOut), ErrorCode::ERR_SAVE_CORRUPT);
+    EXPECT_EQ(loadWithChecksum(R"({"resources":{"wood":"invalid"}})", parsedOut), ErrorCode::ERR_SAVE_CORRUPT);
+    // Direct fromJson on corrupted tree never throws:
+    EXPECT_NO_THROW({ (void)fromJson(corruptedObj); });
+}
+
 }  // namespace
 }  // namespace clashdev

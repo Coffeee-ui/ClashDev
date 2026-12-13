@@ -367,5 +367,50 @@ TEST(BattleTest, HomeTileOrderAndGoldenDeterminismSeed42) {
     EXPECT_EQ(r1.stars, r2.stars);
 }
 
+TEST(BattleTest, MortarProjectileRespectsSpartanFrontalShield) {
+    const GameConfig cfg = loadTestConfig();
+    ASSERT_TRUE(cfg.isValid());
+
+    auto runMortarVsSpartan = [&](bool decoyEastMortar) -> int32_t {
+        BattleSetup setup;
+        setup.mode = BattleMode::Campaign;
+        setup.seed = 99ULL;
+        setup.duration_cap_sec = 20;
+        setup.town_hall_level = 3;
+        setup.has_terrain_blocks = false;
+        setup.defender_buildings = {
+            makeBld("m_1", "mortar", 1, 12, 15, cfg)
+        };
+        if (decoyEastMortar) {
+            // Closer defense east of Spartan inside decoy's 4.0-tile blind spot -> Spartan walks East (back to m_1)
+            setup.defender_buildings.push_back(makeBld("m_2", "mortar", 1, 21, 15, cfg));
+        }
+        TroopState sp;
+        sp.id = "u_spartan";
+        sp.type = "spartan";
+        sp.level = 1;
+        sp.current_hp = cfg.scaledUnitHp("spartan", 1);
+        setup.attacker_troops.push_back(sp);
+
+        BattleSim sim = BattleSim::create(cfg, setup);
+        sim.command(BattleCommand{BattleCommand::Type::DeployUnit, "u_spartan", 19500, 15500, 0});
+
+        for (int i = 0; i < 45 && !sim.isEnded(); ++i) {
+            sim.step();
+        }
+        for (const auto& u : sim.units()) {
+            if (u.type == "spartan") {
+                return u.max_hp - u.hp;
+            }
+        }
+        return -1;
+    };
+
+    const int32_t dmgFacingMortar = runMortarVsSpartan(false);
+    const int32_t dmgBackToMortar = runMortarVsSpartan(true);
+    EXPECT_GT(dmgFacingMortar, 0);
+    EXPECT_GT(dmgBackToMortar, dmgFacingMortar);
+}
+
 }  // namespace
 }  // namespace clashdev

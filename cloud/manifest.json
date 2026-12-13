@@ -9,7 +9,7 @@
   "data_files": [
     {
       "path": "configs/game_config.json",
-      "sha256": "8da4f63b35c5268d533c1a58ded5604d8b5b616252ae5a39f432391247d35a98"
+      "sha256": "70814261d07f81fc6ec07d611e7462b04687862c3caa7919b98797f0296d427a"
     },
     {
       "path": "configs/campaign_levels.json",
