@@ -33,6 +33,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicReference
@@ -573,6 +574,13 @@ class EngineHost(
     private val _emotes = MutableStateFlow<List<String>>(emptyList())
     val emotes: StateFlow<List<String>> = _emotes.asStateFlow()
 
+    private val _activePatchVersion = MutableStateFlow(0)
+    val activePatchVersion: StateFlow<Int> = _activePatchVersion.asStateFlow()
+
+    @Volatile
+    var spriteOverridesDir: File? = null
+        private set
+
     private val _lanMeta = MutableStateFlow(LanMetaUiState())
     val lanMeta: StateFlow<LanMetaUiState> = _lanMeta.asStateFlow()
 
@@ -680,6 +688,8 @@ class EngineHost(
             _terrain.value = loaded.terrain
             _lanConfig.value = loaded.lan
             _emotes.value = loaded.emotes
+            _activePatchVersion.value = loaded.patchVersion
+            spriteOverridesDir = loaded.spriteOverridesDir
 
             if (nativeHandle != 0L) {
                 NativeEngine.destroy(nativeHandle)
