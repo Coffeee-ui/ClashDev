@@ -75,74 +75,79 @@ fun ChiefRegistrationModal(
             modifier = Modifier.widthIn(max = ClashDevDimens.modalMaxWidth),
             goldBorder = true,
             shape = ClashDevShapes.modal,
-            contentPadding = PaddingValues(ClashDevDimens.lg),
+            contentPadding = PaddingValues(ClashDevDimens.md),
         ) {
+            ParchmentBannerHeader(
+                title = stringResource(R.string.onboarding_title),
+                leadingAssetKey = crestAssetKey(selectedCrest),
+            )
+            Spacer(modifier = Modifier.height(ClashDevDimens.sm))
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(ClashDevDimens.md),
+                verticalArrangement = Arrangement.spacedBy(ClashDevDimens.sm),
             ) {
-                ParchmentBannerHeader(
-                    title = stringResource(R.string.onboarding_title),
-                    leadingAssetKey = crestAssetKey(selectedCrest),
-                )
-
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.sm),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    OutlinedTextField(
-                        value = chiefName,
-                        onValueChange = { if (it.length <= 16) chiefName = it },
-                        label = { Text(stringResource(R.string.onboarding_chief_label), style = ClashDevTheme.typography.microBadge) },
-                        singleLine = true,
+                    Row(
                         modifier = Modifier.weight(1f),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = ClashDevColors.borderGold,
-                            unfocusedBorderColor = ClashDevColors.borderDefault,
-                            focusedTextColor = ClashDevColors.textPrimary,
-                            unfocusedTextColor = ClashDevColors.textPrimary,
-                        ),
-                    )
-                    IconButton(
-                        onClick = { chiefName = SAMPLE_CHIEFS.random() },
-                        modifier = Modifier.size(ClashDevDimens.minTouchTarget),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.xs),
                     ) {
-                        UiAssetIcon(
-                            assetKey = "ui/icons/icon_dice",
-                            contentDescription = stringResource(R.string.btn_dice),
-                            size = ClashDevDimens.iconMd,
+                        OutlinedTextField(
+                            value = chiefName,
+                            onValueChange = { if (it.length <= 16) chiefName = it },
+                            label = { Text(stringResource(R.string.onboarding_chief_label), style = ClashDevTheme.typography.microBadge) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = ClashDevColors.borderGold,
+                                unfocusedBorderColor = ClashDevColors.borderDefault,
+                                focusedTextColor = ClashDevColors.textPrimary,
+                                unfocusedTextColor = ClashDevColors.textPrimary,
+                            ),
                         )
+                        IconButton(
+                            onClick = { chiefName = SAMPLE_CHIEFS.random() },
+                            modifier = Modifier.size(ClashDevDimens.minTouchTarget),
+                        ) {
+                            UiAssetIcon(
+                                assetKey = "ui/icons/icon_dice",
+                                contentDescription = stringResource(R.string.btn_dice),
+                                size = ClashDevDimens.iconMd,
+                            )
+                        }
                     }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.sm),
-                ) {
-                    OutlinedTextField(
-                        value = villageName,
-                        onValueChange = { if (it.length <= 20) villageName = it },
-                        label = { Text(stringResource(R.string.onboarding_village_label), style = ClashDevTheme.typography.microBadge) },
-                        singleLine = true,
+                    Row(
                         modifier = Modifier.weight(1f),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = ClashDevColors.borderGold,
-                            unfocusedBorderColor = ClashDevColors.borderDefault,
-                            focusedTextColor = ClashDevColors.textPrimary,
-                            unfocusedTextColor = ClashDevColors.textPrimary,
-                        ),
-                    )
-                    IconButton(
-                        onClick = { villageName = SAMPLE_VILLAGES.random() },
-                        modifier = Modifier.size(ClashDevDimens.minTouchTarget),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.xs),
                     ) {
-                        UiAssetIcon(
-                            assetKey = "ui/icons/icon_dice",
-                            contentDescription = stringResource(R.string.btn_dice),
-                            size = ClashDevDimens.iconMd,
+                        OutlinedTextField(
+                            value = villageName,
+                            onValueChange = { if (it.length <= 20) villageName = it },
+                            label = { Text(stringResource(R.string.onboarding_village_label), style = ClashDevTheme.typography.microBadge) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = ClashDevColors.borderGold,
+                                unfocusedBorderColor = ClashDevColors.borderDefault,
+                                focusedTextColor = ClashDevColors.textPrimary,
+                                unfocusedTextColor = ClashDevColors.textPrimary,
+                            ),
                         )
+                        IconButton(
+                            onClick = { villageName = SAMPLE_VILLAGES.random() },
+                            modifier = Modifier.size(ClashDevDimens.minTouchTarget),
+                        ) {
+                            UiAssetIcon(
+                                assetKey = "ui/icons/icon_dice",
+                                contentDescription = stringResource(R.string.btn_dice),
+                                size = ClashDevDimens.iconMd,
+                            )
+                        }
                     }
                 }
 

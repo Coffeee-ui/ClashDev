@@ -154,6 +154,9 @@ class IsoRenderer(
         }
 
         val currentMode = engineHost.sessionMode.value
+        if (currentMode != lastSessionMode) {
+            ghostCache.clear()
+        }
         if (lastSessionMode == GameSessionMode.RAID && currentMode == GameSessionMode.BASE) {
             repairSparkleUntilNs = nowNs + REPAIR_SPARKLE_NS
         }
@@ -733,7 +736,8 @@ class IsoRenderer(
     private fun drawGhostEntity(ghost: GhostRenderState) {
         val snap = ghost.snapshot
         val key = if (snap.kind == EntitySpriteMapper.KIND_UNIT) {
-            EntitySpriteMapper.unitAnimationKey(snap.typeId, snap.level, "knockback", 1)
+            val anim = if (EntitySpriteMapper.isCivilian(snap.kind, snap.typeId)) "flee" else "knockback"
+            EntitySpriteMapper.unitAnimationKey(snap.typeId, snap.level, anim, 1)
         } else {
             EntitySpriteMapper.monsterAnimationKey(snap.typeId, "knockback", 1)
         } ?: return

@@ -115,37 +115,38 @@ fun ArmyScreen(
                     title = stringResource(R.string.army_title),
                     leadingAssetKey = "ui/icons/icon_army",
                     trailing = {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.sm),
-                            verticalAlignment = Alignment.CenterVertically,
+                        IconButton(
+                            onClick = onClose,
+                            modifier = Modifier.size(ClashDevDimens.minTouchTarget),
                         ) {
-                            StatusBadgePill(
-                                text = stringResource(R.string.housing_fmt, army.housingUsed, army.housingMax),
-                                iconAssetKey = "ui/icons/icon_army",
+                            UiAssetIcon(
+                                assetKey = "ui/icons/icon_close",
+                                contentDescription = stringResource(R.string.btn_close),
+                                size = ClashDevDimens.iconMd,
                             )
-                            StatusBadgePill(
-                                text = "${stringResource(R.string.res_food)}: $foodTotal",
-                                borderColor = ClashDevColors.resFood,
-                                iconAssetKey = "ui/icons/res_food",
-                            )
-                            StatusBadgePill(
-                                text = stringResource(R.string.bds_fmt, army.bds),
-                                borderColor = ClashDevColors.borderDefault,
-                                iconAssetKey = "ui/icons/icon_shield_on",
-                            )
-                            IconButton(
-                                onClick = onClose,
-                                modifier = Modifier.size(ClashDevDimens.minTouchTarget),
-                            ) {
-                                UiAssetIcon(
-                                    assetKey = "ui/icons/icon_close",
-                                    contentDescription = stringResource(R.string.btn_close),
-                                    size = ClashDevDimens.iconMd,
-                                )
-                            }
                         }
                     },
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    StatusBadgePill(
+                        text = stringResource(R.string.housing_fmt, army.housingUsed, army.housingMax),
+                        iconAssetKey = "ui/icons/icon_army",
+                    )
+                    StatusBadgePill(
+                        text = "${stringResource(R.string.res_food)}: $foodTotal",
+                        borderColor = ClashDevColors.resFood,
+                        iconAssetKey = "ui/icons/res_food",
+                    )
+                    StatusBadgePill(
+                        text = stringResource(R.string.bds_fmt, army.bds),
+                        borderColor = ClashDevColors.borderDefault,
+                        iconAssetKey = "ui/icons/icon_shield_on",
+                    )
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),

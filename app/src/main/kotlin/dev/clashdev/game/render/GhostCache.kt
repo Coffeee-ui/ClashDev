@@ -36,7 +36,9 @@ class GhostCache(
     ): List<GhostRenderState> {
         val liveMobileIds = HashSet<Int>(liveEntities.size)
         for (e in liveEntities) {
-            if (e.kind == EntitySpriteMapper.KIND_UNIT || e.kind == EntitySpriteMapper.KIND_MONSTER) {
+            if ((e.kind == EntitySpriteMapper.KIND_UNIT && !EntitySpriteMapper.isCivilian(e.kind, e.typeId)) ||
+                e.kind == EntitySpriteMapper.KIND_MONSTER
+            ) {
                 if (e.hpBp <= 0) {
                     if (!active.containsKey(e.id)) {
                         active[e.id] = GhostSnapshot(

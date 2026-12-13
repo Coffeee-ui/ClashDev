@@ -408,39 +408,49 @@ fun ResourcePillBar(
     modifier: Modifier = Modifier,
 ) {
     var showRates by remember { mutableStateOf(false) }
-    Row(
+    Column(
         modifier = modifier.clickable { showRates = !showRates },
-        horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.sm),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(ClashDevDimens.xs),
+        horizontalAlignment = Alignment.End,
     ) {
-        ResourcePill(
-            label = stringResource(R.string.res_wood),
-            amount = resources.wood,
-            rateHr = resources.woodRateHr,
-            showRate = showRates,
-            iconKey = "ui/icons/res_wood",
-        )
-        ResourcePill(
-            label = stringResource(R.string.res_stone),
-            amount = resources.stone,
-            rateHr = resources.stoneRateHr,
-            showRate = showRates,
-            iconKey = "ui/icons/res_stone",
-        )
-        ResourcePill(
-            label = stringResource(R.string.res_food),
-            amount = resources.food,
-            rateHr = resources.foodRateHr,
-            showRate = showRates,
-            iconKey = "ui/icons/res_food",
-        )
-        ResourcePill(
-            label = stringResource(R.string.res_gold),
-            amount = resources.gold,
-            rateHr = resources.goldRateHr,
-            showRate = showRates,
-            iconKey = "ui/icons/res_gold",
-        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ResourcePill(
+                label = stringResource(R.string.res_wood),
+                amount = resources.wood,
+                rateHr = resources.woodRateHr,
+                showRate = showRates,
+                iconKey = "ui/icons/res_wood",
+            )
+            ResourcePill(
+                label = stringResource(R.string.res_stone),
+                amount = resources.stone,
+                rateHr = resources.stoneRateHr,
+                showRate = showRates,
+                iconKey = "ui/icons/res_stone",
+            )
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ResourcePill(
+                label = stringResource(R.string.res_food),
+                amount = resources.food,
+                rateHr = resources.foodRateHr,
+                showRate = showRates,
+                iconKey = "ui/icons/res_food",
+            )
+            ResourcePill(
+                label = stringResource(R.string.res_gold),
+                amount = resources.gold,
+                rateHr = resources.goldRateHr,
+                showRate = showRates,
+                iconKey = "ui/icons/res_gold",
+            )
+        }
     }
 }
 
@@ -459,7 +469,7 @@ private fun ResourcePill(
         border = BorderStroke(ClashDevDimens.strokeThin, ClashDevColors.borderStone),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = ClashDevDimens.md, vertical = ClashDevDimens.xs),
+            modifier = Modifier.padding(horizontal = ClashDevDimens.sm, vertical = ClashDevDimens.xs),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.xs),
         ) {
