@@ -1,0 +1,85 @@
+cmake_minimum_required(VERSION 3.22)
+project(clashdev_core LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+option(CLASHDEV_BUILD_TESTS "Build GoogleTest unit tests" ON)
+option(CLASHDEV_BUILD_CLI "Build prototype simulation CLI" ON)
+option(CLASHDEV_BUILD_SHARED "Build libclashdev_core as shared library" OFF)
+
+set(CLASHDEV_CORE_SOURCES
+    src/tables.cpp
+    src/config.cpp
+    src/state.cpp
+    src/save_codec.cpp
+    src/economy.cpp
+    src/builder_queue.cpp
+    src/offline.cpp
+    src/engine.cpp
+)
+
+if(CLASHDEV_BUILD_SHARED OR ANDROID)
+    add_library(clashdev_core SHARED ${CLASHDEV_CORE_SOURCES})
+else()
+    add_library(clashdev_core STATIC ${CLASHDEV_CORE_SOURCES})
+endif()
+
+target_include_directories(clashdev_core
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+target_include_directories(clashdev_core SYSTEM
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/third_party
+)
+
+if(MSVC)
+    target_compile_options(clashdev_core PRIVATE /W4 /WX /utf-8 /GR-)
+else()
+    target_compile_options(clashdev_core PRIVATE -Wall -Wextra -Wconversion -Werror -fno-rtti)
+endif()
+
+if(CLASHDEV_BUILD_TESTS)
+    include(FetchContent)
+    set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+    FetchContent_Declare(
+        googletest
+        URL https://github.com/google/googletest/archive/refs/tags/v1.15.2.zip
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    )
+    FetchContent_MakeAvailable(googletest)
+
+    enable_testing()
+
+    add_executable(clashdev_tests
+        tests/math_and_offline_test.cpp
+        tests/builder_queue_test.cpp
+        tests/save_and_migration_test.cpp
+    )
+    target_link_libraries(clashdev_tests PRIVATE clashdev_core GTest::gtest_main)
+    target_compile_definitions(clashdev_tests PRIVATE
+        CLASHDEV_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../app/src/main/assets"
+    )
+    if(MSVC)
+        target_compile_options(clashdev_tests PRIVATE /W4 /WX /utf-8)
+    else()
+        target_compile_options(clashdev_tests PRIVATE -Wall -Wextra -Wconversion -Werror)
+    endif()
+
+    include(GoogleTest)
+    gtest_discover_tests(clashdev_tests)
+endif()
+
+if(CLASHDEV_BUILD_CLI)
+    add_executable(clashdev_sim_cli
+        ${CMAKE_CURRENT_SOURCE_DIR}/../tools/sim_cli.cpp
+    )
+    target_link_libraries(clashdev_sim_cli PRIVATE clashdev_core)
+    if(MSVC)
+        target_compile_options(clashdev_sim_cli PRIVATE /W4 /WX /utf-8 /GR-)
+    else()
+        target_compile_options(clashdev_sim_cli PRIVATE -Wall -Wextra -Wconversion -Werror -fno-rtti)
+    endif()
+endif()
