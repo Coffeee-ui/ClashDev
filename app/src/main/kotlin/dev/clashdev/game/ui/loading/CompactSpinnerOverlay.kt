@@ -6,27 +6,27 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import dev.clashdev.game.R
-import dev.clashdev.game.ui.components.TactilePrimaryButton
+import dev.clashdev.game.ui.components.StoneCardFrame
+import dev.clashdev.game.ui.components.TactileBevelButton
+import dev.clashdev.game.ui.components.TactileButtonTone
+import dev.clashdev.game.ui.components.UiAssetIcon
 import dev.clashdev.game.ui.theme.ClashDevColors
 import dev.clashdev.game.ui.theme.ClashDevDimens
 import dev.clashdev.game.ui.theme.ClashDevShapes
@@ -55,40 +55,38 @@ fun CompactSpinnerOverlay(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(ClashDevColors.surfaceCanvas.copy(alpha = 0.65f))
+            .background(ClashDevColors.scrimDark)
             .padding(ClashDevDimens.lg),
         contentAlignment = Alignment.Center,
     ) {
-        Surface(
+        StoneCardFrame(
             modifier = Modifier.widthIn(max = ClashDevDimens.splashCardWidth),
+            goldBorder = false,
             shape = ClashDevShapes.modal,
-            color = ClashDevColors.surfacePanel,
-            border = BorderStroke(ClashDevDimens.strokeGold, ClashDevColors.accentLan),
+            contentPadding = PaddingValues(ClashDevDimens.lg),
         ) {
-            Column(
-                modifier = Modifier.padding(ClashDevDimens.lg),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(ClashDevDimens.md),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_crest_shield),
-                    contentDescription = stringResource(R.string.lan_connecting_fmt, villageName),
-                    tint = ClashDevColors.accentLan,
-                    modifier = Modifier
-                        .size(ClashDevDimens.minTouchTarget)
-                        .rotate(angle),
-                )
-                Text(
-                    text = stringResource(R.string.lan_connecting_fmt, villageName),
-                    style = ClashDevTheme.typography.cardTitle,
-                    color = ClashDevColors.textPrimary,
-                )
-                TactilePrimaryButton(
-                    text = stringResource(R.string.btn_cancel),
-                    containerColor = ClashDevColors.accentDanger,
-                    onClick = onCancel,
-                )
-            }
+            UiAssetIcon(
+                assetKey = "ui/crests/crest_shield_01",
+                contentDescription = stringResource(R.string.lan_connecting_fmt, villageName),
+                size = ClashDevDimens.minTouchTarget,
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .rotate(angle),
+            )
+            Spacer(modifier = Modifier.height(ClashDevDimens.md))
+            Text(
+                text = stringResource(R.string.lan_connecting_fmt, villageName),
+                style = ClashDevTheme.typography.cardTitle,
+                color = ClashDevColors.textPrimary,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            )
+            Spacer(modifier = Modifier.height(ClashDevDimens.md))
+            TactileBevelButton(
+                text = stringResource(R.string.btn_cancel),
+                tone = TactileButtonTone.CRIMSON,
+                iconAssetKey = "ui/icons/icon_close",
+                onClick = onCancel,
+            )
         }
     }
 }

@@ -7,6 +7,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -15,13 +16,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -36,14 +35,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import dev.clashdev.game.R
 import dev.clashdev.game.engine.LanMetaUiState
 import dev.clashdev.game.lan.LanPeer
+import dev.clashdev.game.ui.components.ParchmentBannerHeader
 import dev.clashdev.game.ui.components.SmallActionPill
+import dev.clashdev.game.ui.components.StoneCardFrame
 import dev.clashdev.game.ui.components.TactilePrimaryButton
-import dev.clashdev.game.ui.components.crestDrawableRes
+import dev.clashdev.game.ui.components.UiAssetIcon
+import dev.clashdev.game.ui.components.crestAssetKey
 import dev.clashdev.game.ui.components.crestLabelRes
 import dev.clashdev.game.ui.components.formatDurationSec
 import dev.clashdev.game.ui.theme.ClashDevColors
@@ -108,25 +109,20 @@ fun LanDrawer(
                     .padding(ClashDevDimens.lg),
                 verticalArrangement = Arrangement.spacedBy(ClashDevDimens.sm),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.lan_drawer_title),
-                        style = ClashDevTheme.typography.sectionHeader,
-                        color = ClashDevColors.accentLan,
-                    )
-                    SmallActionPill(
-                        text = stringResource(R.string.btn_close),
-                        enabled = true,
-                        bg = ClashDevColors.surfaceCard,
-                        border = ClashDevColors.borderDefault,
-                        textColor = ClashDevColors.textPrimary,
-                        onClick = onClose,
-                    )
-                }
+                ParchmentBannerHeader(
+                    title = stringResource(R.string.lan_drawer_title),
+                    leadingAssetKey = "ui/icons/icon_lan",
+                    trailing = {
+                        SmallActionPill(
+                            text = stringResource(R.string.btn_close),
+                            enabled = true,
+                            bg = ClashDevColors.surfaceCard,
+                            border = ClashDevColors.borderDefault,
+                            textColor = ClashDevColors.textPrimary,
+                            onClick = onClose,
+                        )
+                    },
+                )
 
                 Surface(
                     shape = ClashDevShapes.card,
@@ -258,27 +254,21 @@ private fun LanPeerCard(
     val hasTroops = localMeta.deployableCount > 0
     val canAttack = shieldRemSec == 0 && cooldownRemSec == 0 && versionOk && hasTroops
 
-    Surface(
-        shape = ClashDevShapes.card,
-        color = ClashDevColors.surfaceCard,
-        border = BorderStroke(ClashDevDimens.strokeCard, ClashDevColors.borderDefault),
+    StoneCardFrame(
+        modifier = Modifier.fillMaxWidth(),
+        goldBorder = canAttack,
+        contentPadding = PaddingValues(ClashDevDimens.md),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(ClashDevDimens.md),
-            verticalArrangement = Arrangement.spacedBy(ClashDevDimens.xs),
-        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(ClashDevDimens.xs)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.sm),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    painter = painterResource(crestDrawableRes(peer.crestId)),
+                UiAssetIcon(
+                    assetKey = crestAssetKey(peer.crestId),
                     contentDescription = stringResource(crestLabelRes(peer.crestId)),
-                    tint = ClashDevColors.accentLan,
-                    modifier = Modifier.size(ClashDevDimens.iconThumb),
+                    size = ClashDevDimens.portraitSm,
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(

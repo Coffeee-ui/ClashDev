@@ -1,12 +1,12 @@
 package dev.clashdev.game.ui.onboarding
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,11 +19,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,11 +31,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import dev.clashdev.game.R
+import dev.clashdev.game.ui.components.ParchmentBannerHeader
+import dev.clashdev.game.ui.components.StoneCardFrame
 import dev.clashdev.game.ui.components.TactilePrimaryButton
-import dev.clashdev.game.ui.components.crestDrawableRes
+import dev.clashdev.game.ui.components.UiAssetIcon
+import dev.clashdev.game.ui.components.crestAssetKey
 import dev.clashdev.game.ui.components.crestLabelRes
 import dev.clashdev.game.ui.theme.ClashDevColors
 import dev.clashdev.game.ui.theme.ClashDevDimens
@@ -67,26 +67,23 @@ fun ChiefRegistrationModal(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(ClashDevColors.surfaceCanvas.copy(alpha = 0.85f))
+            .background(ClashDevColors.scrimDark)
             .padding(ClashDevDimens.lg),
         contentAlignment = Alignment.Center,
     ) {
-        Surface(
+        StoneCardFrame(
             modifier = Modifier.widthIn(max = ClashDevDimens.modalMaxWidth),
+            goldBorder = true,
             shape = ClashDevShapes.modal,
-            color = ClashDevColors.surfacePanel,
-            border = BorderStroke(ClashDevDimens.strokeGold, ClashDevColors.borderGold),
+            contentPadding = PaddingValues(ClashDevDimens.lg),
         ) {
             Column(
-                modifier = Modifier
-                    .padding(ClashDevDimens.lg)
-                    .verticalScroll(rememberScrollState()),
+                modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(ClashDevDimens.md),
             ) {
-                Text(
-                    text = stringResource(R.string.onboarding_title),
-                    style = ClashDevTheme.typography.displayTitle,
-                    color = ClashDevColors.accentGold,
+                ParchmentBannerHeader(
+                    title = stringResource(R.string.onboarding_title),
+                    leadingAssetKey = crestAssetKey(selectedCrest),
                 )
 
                 Row(
@@ -111,10 +108,10 @@ fun ChiefRegistrationModal(
                         onClick = { chiefName = SAMPLE_CHIEFS.random() },
                         modifier = Modifier.size(ClashDevDimens.minTouchTarget),
                     ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_dice),
+                        UiAssetIcon(
+                            assetKey = "ui/icons/icon_dice",
                             contentDescription = stringResource(R.string.btn_dice),
-                            tint = ClashDevColors.accentGold,
+                            size = ClashDevDimens.iconMd,
                         )
                     }
                 }
@@ -141,10 +138,10 @@ fun ChiefRegistrationModal(
                         onClick = { villageName = SAMPLE_VILLAGES.random() },
                         modifier = Modifier.size(ClashDevDimens.minTouchTarget),
                     ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_dice),
+                        UiAssetIcon(
+                            assetKey = "ui/icons/icon_dice",
                             contentDescription = stringResource(R.string.btn_dice),
-                            tint = ClashDevColors.accentGold,
+                            size = ClashDevDimens.iconMd,
                         )
                     }
                 }
@@ -166,17 +163,16 @@ fun ChiefRegistrationModal(
                                 .background(if (selected) ClashDevColors.surfaceCard else ClashDevColors.surfaceCardMuted)
                                 .border(
                                     width = if (selected) ClashDevDimens.strokeGold else ClashDevDimens.strokeThin,
-                                    color = if (selected) ClashDevColors.borderGold else ClashDevColors.borderDefault,
+                                    color = if (selected) ClashDevColors.borderGold else ClashDevColors.borderStone,
                                     shape = ClashDevShapes.card,
                                 )
                                 .clickable { selectedCrest = crest },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(
-                                painter = painterResource(crestDrawableRes(crest)),
+                            UiAssetIcon(
+                                assetKey = crestAssetKey(crest),
                                 contentDescription = stringResource(crestLabelRes(crest)),
-                                tint = if (selected) ClashDevColors.accentGold else ClashDevColors.textSecondary,
-                                modifier = Modifier.size(ClashDevDimens.iconMd),
+                                size = ClashDevDimens.portraitSm,
                             )
                         }
                     }
@@ -202,6 +198,7 @@ fun ChiefRegistrationModal(
                 TactilePrimaryButton(
                     text = stringResource(R.string.btn_found_village),
                     enabled = valid,
+                    iconAssetKey = "ui/icons/icon_check",
                     disabledReason = when {
                         !valid -> stringResource(R.string.onboarding_name_invalid)
                         else -> errorMessage

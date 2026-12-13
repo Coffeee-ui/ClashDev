@@ -1,10 +1,10 @@
 package dev.clashdev.game.ui.ota
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -22,7 +21,9 @@ import androidx.compose.ui.res.stringResource
 import dev.clashdev.game.R
 import dev.clashdev.game.ota.AvailableAppUpdate
 import dev.clashdev.game.ota.OtaStatus
+import dev.clashdev.game.ui.components.ParchmentBannerHeader
 import dev.clashdev.game.ui.components.SmallActionPill
+import dev.clashdev.game.ui.components.StoneCardFrame
 import dev.clashdev.game.ui.components.TactilePrimaryButton
 import dev.clashdev.game.ui.theme.ClashDevColors
 import dev.clashdev.game.ui.theme.ClashDevDimens
@@ -44,24 +45,20 @@ fun UpdateDialog(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(ClashDevColors.surfaceCanvas.copy(alpha = 0.72f))
+            .background(ClashDevColors.scrimDark)
             .padding(ClashDevDimens.lg),
         contentAlignment = Alignment.Center,
     ) {
-        Surface(
+        StoneCardFrame(
             modifier = Modifier.widthIn(max = ClashDevDimens.modalMaxWidth),
+            goldBorder = true,
             shape = ClashDevShapes.modal,
-            color = ClashDevColors.surfacePanel,
-            border = BorderStroke(ClashDevDimens.strokeGold, ClashDevColors.borderGold),
+            contentPadding = PaddingValues(ClashDevDimens.lg),
         ) {
-            Column(
-                modifier = Modifier.padding(ClashDevDimens.lg),
-                verticalArrangement = Arrangement.spacedBy(ClashDevDimens.sm),
-            ) {
-                Text(
-                    text = stringResource(R.string.update_available),
-                    style = ClashDevTheme.typography.displayTitle,
-                    color = ClashDevColors.accentGold,
+            Column(verticalArrangement = Arrangement.spacedBy(ClashDevDimens.sm)) {
+                ParchmentBannerHeader(
+                    title = stringResource(R.string.update_available),
+                    leadingAssetKey = "ui/crests/crest_shield_01",
                 )
                 Text(
                     text = stringResource(R.string.update_version_fmt, update.versionName),

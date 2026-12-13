@@ -36,4 +36,18 @@ object ClashDevDimens {
     val troopCardHeight = 76.dp
     val campaignNodeWidth = 112.dp
     val campaignNodeHeight = 118.dp
+
+    // Tactile bevel & asset-backed component dimensions
+    val zero = 0.dp
+    val cardHighlight = 1.dp
+    val bevelLip = 3.dp
+    val bevelLipPressed = 1.dp
+    val shadowElevation = 6.dp
+    val barBeveledHeight = 16.dp
+    val bannerHeight = 44.dp
+    val iconAsset = 18.dp
+    val portraitSm = 36.dp
+    val portraitMd = 48.dp
+    val portraitLg = 64.dp
+    val crestLarge = 56.dp
 }

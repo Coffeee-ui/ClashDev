@@ -61,7 +61,7 @@ class IsoRenderer(
     private val animMachine = AnimStateMachine()
     private val ghostCache = GhostCache()
 
-    private val terrainGrid = IntArray(40 * 40) { TERRAIN_OPEN }
+    private val terrainGrid = IntArray(40 * 40)
     private var terrainBuilt = false
     private var lastAppliedTerrain: MapTerrainConfig? = null
 
@@ -942,6 +942,7 @@ class IsoRenderer(
     }
 }
 
+@android.annotation.SuppressLint("ViewConstructor")
 class GameSurfaceView(
     context: Context,
     private val renderer: IsoRenderer,

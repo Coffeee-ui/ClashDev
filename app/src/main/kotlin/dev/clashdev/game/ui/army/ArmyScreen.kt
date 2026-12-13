@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -17,9 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,18 +28,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import dev.clashdev.game.R
 import dev.clashdev.game.engine.ArmyUiState
 import dev.clashdev.game.engine.BarracksUiState
 import dev.clashdev.game.engine.BuildingInfoUiState
 import dev.clashdev.game.engine.HeroUiState
-import dev.clashdev.game.engine.TroopUiState
 import dev.clashdev.game.engine.UnitCatalogItemUi
+import dev.clashdev.game.ui.components.BeveledProgressBar
 import dev.clashdev.game.ui.components.CostSummaryRow
+import dev.clashdev.game.ui.components.ParchmentBannerHeader
 import dev.clashdev.game.ui.components.SmallActionPill
 import dev.clashdev.game.ui.components.StatusBadgePill
+import dev.clashdev.game.ui.components.StoneCardFrame
+import dev.clashdev.game.ui.components.UiAssetIcon
 import dev.clashdev.game.ui.components.buildingNameRes
 import dev.clashdev.game.ui.components.errorStringRes
 import dev.clashdev.game.ui.components.formatDurationSec
@@ -92,7 +93,7 @@ fun ArmyScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(ClashDevColors.surfaceCanvas.copy(alpha = 0.78f))
+            .background(ClashDevColors.scrimDark)
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(ClashDevDimens.lg),
         contentAlignment = Alignment.Center,
@@ -100,7 +101,8 @@ fun ArmyScreen(
         Surface(
             modifier = Modifier.fillMaxSize(),
             shape = ClashDevShapes.modal,
-            color = ClashDevColors.surfacePanelTranslucent,
+            color = ClashDevColors.surfaceStone.copy(alpha = 0.96f),
+            shadowElevation = ClashDevDimens.shadowElevation,
             border = BorderStroke(ClashDevDimens.strokeGold, ClashDevColors.borderGold),
         ) {
             Column(
@@ -109,43 +111,41 @@ fun ArmyScreen(
                     .padding(ClashDevDimens.lg),
                 verticalArrangement = Arrangement.spacedBy(ClashDevDimens.md),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.sm),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.army_title),
-                            style = ClashDevTheme.typography.displayTitle,
-                            color = ClashDevColors.accentGold,
-                        )
-                        StatusBadgePill(
-                            text = stringResource(R.string.housing_fmt, army.housingUsed, army.housingMax),
-                        )
-                        StatusBadgePill(
-                            text = "${stringResource(R.string.res_food)}: $foodTotal",
-                            borderColor = ClashDevColors.resFood,
-                        )
-                        StatusBadgePill(
-                            text = stringResource(R.string.bds_fmt, army.bds),
-                            borderColor = ClashDevColors.borderDefault,
-                        )
-                    }
-                    IconButton(
-                        onClick = onClose,
-                        modifier = Modifier.size(ClashDevDimens.minTouchTarget),
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_close),
-                            contentDescription = stringResource(R.string.btn_close),
-                            tint = ClashDevColors.textPrimary,
-                        )
-                    }
-                }
+                ParchmentBannerHeader(
+                    title = stringResource(R.string.army_title),
+                    leadingAssetKey = "ui/icons/icon_army",
+                    trailing = {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.sm),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            StatusBadgePill(
+                                text = stringResource(R.string.housing_fmt, army.housingUsed, army.housingMax),
+                                iconAssetKey = "ui/icons/icon_army",
+                            )
+                            StatusBadgePill(
+                                text = "${stringResource(R.string.res_food)}: $foodTotal",
+                                borderColor = ClashDevColors.resFood,
+                                iconAssetKey = "ui/icons/res_food",
+                            )
+                            StatusBadgePill(
+                                text = stringResource(R.string.bds_fmt, army.bds),
+                                borderColor = ClashDevColors.borderDefault,
+                                iconAssetKey = "ui/icons/icon_shield_on",
+                            )
+                            IconButton(
+                                onClick = onClose,
+                                modifier = Modifier.size(ClashDevDimens.minTouchTarget),
+                            ) {
+                                UiAssetIcon(
+                                    assetKey = "ui/icons/icon_close",
+                                    contentDescription = stringResource(R.string.btn_close),
+                                    size = ClashDevDimens.iconMd,
+                                )
+                            }
+                        }
+                    },
+                )
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -230,31 +230,37 @@ private fun TrainTroopsTab(
             }
         } else {
             items(allItems, key = { (_, item) -> item.queueId }) { (_, item) ->
-                Surface(
-                    shape = ClashDevShapes.card,
-                    color = ClashDevColors.surfaceCard,
-                    border = BorderStroke(
-                        ClashDevDimens.strokeThin,
-                        if (item.started) ClashDevColors.accentAmber else ClashDevColors.borderDefault,
-                    ),
+                StoneCardFrame(
+                    modifier = Modifier.fillMaxWidth(),
+                    goldBorder = item.started,
+                    contentPadding = PaddingValues(ClashDevDimens.md),
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(ClashDevDimens.md),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(unitNameRes(item.unitType)),
-                                style = ClashDevTheme.typography.cardTitle,
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.sm),
+                        ) {
+                            UiAssetIcon(
+                                assetKey = item.unitType,
+                                contentDescription = stringResource(unitNameRes(item.unitType)),
+                                size = ClashDevDimens.portraitSm,
                             )
-                            Text(
-                                text = formatDurationSec(item.displayRemainingSec),
-                                style = ClashDevTheme.typography.hudCounter,
-                                color = ClashDevColors.accentAmber,
-                            )
+                            Column {
+                                Text(
+                                    text = stringResource(unitNameRes(item.unitType)),
+                                    style = ClashDevTheme.typography.cardTitle,
+                                )
+                                Text(
+                                    text = formatDurationSec(item.displayRemainingSec),
+                                    style = ClashDevTheme.typography.hudCounter,
+                                    color = ClashDevColors.accentAmber,
+                                )
+                            }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.sm)) {
                             SmallActionPill(
@@ -297,59 +303,67 @@ private fun UnitCatalogRow(
     onTrainOne: () -> Unit,
     onTrainFive: () -> Unit,
 ) {
-    Surface(
-        shape = ClashDevShapes.card,
-        color = if (unit.unlocked) ClashDevColors.surfaceCard else ClashDevColors.surfaceCardMuted,
-        border = BorderStroke(
-            ClashDevDimens.strokeThin,
-            if (unit.canTrain) ClashDevColors.borderDefault else ClashDevColors.borderDefault,
-        ),
+    StoneCardFrame(
+        modifier = Modifier.fillMaxWidth(),
+        goldBorder = unit.unlocked,
+        backgroundColor = if (unit.unlocked) ClashDevColors.surfaceStone else ClashDevColors.surfaceCardMuted,
+        contentPadding = PaddingValues(ClashDevDimens.md),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(ClashDevDimens.md),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(
+            Row(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(ClashDevDimens.xs),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.md),
             ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.sm),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (!unit.unlocked) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_lock),
-                            contentDescription = stringResource(R.string.err_locked),
-                            tint = ClashDevColors.textSecondary,
-                            modifier = Modifier.size(ClashDevDimens.iconSm),
+                UiAssetIcon(
+                    assetKey = unit.type,
+                    contentDescription = stringResource(unitNameRes(unit.type)),
+                    size = ClashDevDimens.portraitMd,
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(ClashDevDimens.xs)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.sm),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (!unit.unlocked) {
+                            UiAssetIcon(
+                                assetKey = "ui/icons/icon_lock",
+                                contentDescription = stringResource(R.string.err_locked),
+                                size = ClashDevDimens.iconSm,
+                            )
+                        }
+                        Text(
+                            text = stringResource(unitNameRes(unit.type)),
+                            style = ClashDevTheme.typography.cardTitle,
+                        )
+                        UiAssetIcon(
+                            assetKey = "ui/icons/icon_timer",
+                            contentDescription = null,
+                            size = ClashDevDimens.iconSm,
+                        )
+                        Text(
+                            text = stringResource(R.string.build_time_fmt, unit.trainTimeSec),
+                            style = ClashDevTheme.typography.microBadge,
+                            color = ClashDevColors.textSecondary,
                         )
                     }
                     Text(
-                        text = stringResource(unitNameRes(unit.type)),
-                        style = ClashDevTheme.typography.cardTitle,
-                    )
-                    Text(
-                        text = stringResource(R.string.build_time_fmt, unit.trainTimeSec),
-                        style = ClashDevTheme.typography.microBadge,
+                        text = stringResource(unitDescRes(unit.type)),
+                        style = ClashDevTheme.typography.bodyRegular,
                         color = ClashDevColors.textSecondary,
                     )
-                }
-                Text(
-                    text = stringResource(unitDescRes(unit.type)),
-                    style = ClashDevTheme.typography.bodyRegular,
-                    color = ClashDevColors.textSecondary,
-                )
-                CostSummaryRow(cost = unit.cost)
-                if (!unit.canTrain && unit.disabledReason.isNotEmpty()) {
-                    Text(
-                        text = stringResource(errorStringRes(unit.disabledReason)),
-                        style = ClashDevTheme.typography.microBadge,
-                        color = ClashDevColors.accentDanger,
-                    )
+                    CostSummaryRow(cost = unit.cost)
+                    if (!unit.canTrain && unit.disabledReason.isNotEmpty()) {
+                        Text(
+                            text = stringResource(errorStringRes(unit.disabledReason)),
+                            style = ClashDevTheme.typography.microBadge,
+                            color = ClashDevColors.accentDanger,
+                        )
+                    }
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.sm)) {
@@ -438,74 +452,87 @@ private fun VeteranRosterTab(
             }
         } else {
             items(groups, key = { "${it.type}_${it.level}" }) { g ->
-                Surface(
-                    shape = ClashDevShapes.card,
-                    color = ClashDevColors.surfaceCard,
-                    border = BorderStroke(
-                        ClashDevDimens.strokeThin,
-                        if (g.healingCount > 0) ClashDevColors.accentAmber else ClashDevColors.borderDefault,
-                    ),
+                StoneCardFrame(
+                    modifier = Modifier.fillMaxWidth(),
+                    goldBorder = g.healingCount == 0,
+                    contentPadding = PaddingValues(ClashDevDimens.md),
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(ClashDevDimens.md),
-                        verticalArrangement = Arrangement.spacedBy(ClashDevDimens.xs),
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.md),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = "${stringResource(unitNameRes(g.type))} ${stringResource(R.string.level_fmt, g.level)} x${g.count}",
-                                style = ClashDevTheme.typography.cardTitle,
-                            )
-                            Text(
-                                text = stringResource(R.string.hero_stats_fmt, g.hp, g.dmg),
-                                style = ClashDevTheme.typography.microBadge,
-                                color = ClashDevColors.textSecondary,
-                            )
-                        }
-                        val progress = if (g.xpNextThreshold > 0L) {
-                            (g.avgXp.toFloat() / g.xpNextThreshold.toFloat()).coerceIn(0f, 1f)
-                        } else {
-                            1f
-                        }
-                        LinearProgressIndicator(
-                            progress = { progress },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(ClashDevDimens.progressHeight),
-                            color = ClashDevColors.accentXp,
-                            trackColor = ClashDevColors.surfacePanel,
+                        UiAssetIcon(
+                            assetKey = g.type,
+                            contentDescription = stringResource(unitNameRes(g.type)),
+                            size = ClashDevDimens.portraitMd,
                         )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(ClashDevDimens.xs),
                         ) {
-                            Text(
-                                text = stringResource(R.string.xp_fmt, g.avgXp.toInt(), g.xpNextThreshold.toInt()),
-                                style = ClashDevTheme.typography.microBadge,
-                                color = ClashDevColors.accentXp,
-                            )
-                            if (g.returningCount > 0) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
                                 Text(
-                                    text = stringResource(R.string.returning_fmt, formatDurationSec(g.minReturnSec)),
+                                    text = "${stringResource(unitNameRes(g.type))} ${stringResource(R.string.level_fmt, g.level)} x${g.count}",
+                                    style = ClashDevTheme.typography.cardTitle,
+                                )
+                                Text(
+                                    text = stringResource(R.string.hero_stats_fmt, g.hp, g.dmg),
                                     style = ClashDevTheme.typography.microBadge,
-                                    color = ClashDevColors.accentPrimary,
+                                    color = ClashDevColors.textSecondary,
                                 )
                             }
-                            if (g.healingCount > 0) {
+                            val progress = if (g.xpNextThreshold > 0L) {
+                                (g.avgXp.toFloat() / g.xpNextThreshold.toFloat()).coerceIn(0f, 1f)
+                            } else {
+                                1f
+                            }
+                            BeveledProgressBar(
+                                progress = progress,
+                                fillColor = ClashDevColors.accentXp,
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
                                 Text(
-                                    text = if (g.anyHealBlocked) {
-                                        stringResource(R.string.heal_blocked_food)
-                                    } else {
-                                        stringResource(R.string.healing_fmt, formatDurationSec(g.minHealSec))
-                                    },
+                                    text = stringResource(R.string.xp_fmt, g.avgXp.toInt(), g.xpNextThreshold.toInt()),
                                     style = ClashDevTheme.typography.microBadge,
-                                    color = ClashDevColors.accentAmber,
+                                    color = ClashDevColors.accentXp,
                                 )
+                                if (g.returningCount > 0) {
+                                    Text(
+                                        text = stringResource(R.string.returning_fmt, formatDurationSec(g.minReturnSec)),
+                                        style = ClashDevTheme.typography.microBadge,
+                                        color = ClashDevColors.accentPrimary,
+                                    )
+                                }
+                                if (g.healingCount > 0) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.xs),
+                                    ) {
+                                        UiAssetIcon(
+                                            assetKey = "ui/icons/icon_healing",
+                                            contentDescription = null,
+                                            size = ClashDevDimens.iconSm,
+                                        )
+                                        Text(
+                                            text = if (g.anyHealBlocked) {
+                                                stringResource(R.string.heal_blocked_food)
+                                            } else {
+                                                stringResource(R.string.healing_fmt, formatDurationSec(g.minHealSec))
+                                            },
+                                            style = ClashDevTheme.typography.microBadge,
+                                            color = ClashDevColors.accentAmber,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -521,33 +548,38 @@ private fun HeroCommanderCard(
     onTrainHeroGold: (gold: Long) -> Unit,
     onFinishHeroRecovery: () -> Unit,
 ) {
-    Surface(
-        shape = ClashDevShapes.card,
-        color = ClashDevColors.surfaceCard,
-        border = BorderStroke(ClashDevDimens.strokeGold, ClashDevColors.borderGold),
+    StoneCardFrame(
+        modifier = Modifier.fillMaxWidth(),
+        goldBorder = true,
+        contentPadding = PaddingValues(ClashDevDimens.md),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(ClashDevDimens.md),
-            verticalArrangement = Arrangement.spacedBy(ClashDevDimens.sm),
-        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(ClashDevDimens.sm)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column {
-                    Text(
-                        text = "${stringResource(R.string.hero_banner_title)} — ${stringResource(R.string.level_fmt, hero.level)}",
-                        style = ClashDevTheme.typography.sectionHeader,
-                        color = ClashDevColors.accentGold,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.md),
+                ) {
+                    UiAssetIcon(
+                        assetKey = "hero",
+                        contentDescription = stringResource(R.string.hero_banner_title),
+                        size = ClashDevDimens.portraitLg,
                     )
-                    Text(
-                        text = stringResource(R.string.hero_stats_fmt, hero.maxHp, hero.dmg),
-                        style = ClashDevTheme.typography.bodyRegular,
-                        color = ClashDevColors.textSecondary,
-                    )
+                    Column {
+                        Text(
+                            text = "${stringResource(R.string.hero_banner_title)} — ${stringResource(R.string.level_fmt, hero.level)}",
+                            style = ClashDevTheme.typography.sectionHeader,
+                            color = ClashDevColors.accentGold,
+                        )
+                        Text(
+                            text = stringResource(R.string.hero_stats_fmt, hero.maxHp, hero.dmg),
+                            style = ClashDevTheme.typography.bodyRegular,
+                            color = ClashDevColors.textSecondary,
+                        )
+                    }
                 }
                 if (hero.state == "recovering" && hero.recoveryRemainingSec > 0) {
                     SmallActionPill(
@@ -566,13 +598,9 @@ private fun HeroCommanderCard(
             } else {
                 1f
             }
-            LinearProgressIndicator(
-                progress = { xpFrac },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(ClashDevDimens.progressHeight),
-                color = ClashDevColors.accentXp,
-                trackColor = ClashDevColors.surfacePanel,
+            BeveledProgressBar(
+                progress = xpFrac,
+                fillColor = ClashDevColors.accentXp,
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -636,17 +664,11 @@ private fun WorkersTab(
             )
         }
         items(buildings, key = { it.id }) { info ->
-            Surface(
-                shape = ClashDevShapes.card,
-                color = ClashDevColors.surfaceCard,
-                border = BorderStroke(ClashDevDimens.strokeThin, ClashDevColors.borderDefault),
+            StoneCardFrame(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(ClashDevDimens.md),
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(ClashDevDimens.md),
-                    verticalArrangement = Arrangement.spacedBy(ClashDevDimens.xs),
-                ) {
+                Column(verticalArrangement = Arrangement.spacedBy(ClashDevDimens.xs)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -668,10 +690,20 @@ private fun WorkersTab(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = "${stringResource(workerNameRes(w.type))} ${stringResource(R.string.level_fmt, w.level)}",
-                                style = ClashDevTheme.typography.bodyRegular,
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.sm),
+                            ) {
+                                UiAssetIcon(
+                                    assetKey = w.type,
+                                    contentDescription = stringResource(workerNameRes(w.type)),
+                                    size = ClashDevDimens.portraitSm,
+                                )
+                                Text(
+                                    text = "${stringResource(workerNameRes(w.type))} ${stringResource(R.string.level_fmt, w.level)}",
+                                    style = ClashDevTheme.typography.bodyRegular,
+                                )
+                            }
                             SmallActionPill(
                                 text = "${stringResource(R.string.btn_upgrade_worker)} (${w.upgradeFood})",
                                 enabled = w.canUpgrade,

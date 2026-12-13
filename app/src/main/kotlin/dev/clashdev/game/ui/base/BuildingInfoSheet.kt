@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -15,21 +16,23 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import dev.clashdev.game.R
 import dev.clashdev.game.engine.BuildingInfoUiState
+import dev.clashdev.game.ui.components.BeveledProgressBar
 import dev.clashdev.game.ui.components.BuilderProgressCard
 import dev.clashdev.game.ui.components.CostSummaryRow
+import dev.clashdev.game.ui.components.ParchmentBannerHeader
 import dev.clashdev.game.ui.components.SmallActionPill
+import dev.clashdev.game.ui.components.StoneCardFrame
 import dev.clashdev.game.ui.components.TactilePrimaryButton
+import dev.clashdev.game.ui.components.UiAssetIcon
 import dev.clashdev.game.ui.components.buildingDescRes
 import dev.clashdev.game.ui.components.buildingNameRes
 import dev.clashdev.game.ui.components.errorStringRes
@@ -67,7 +70,8 @@ fun BuildingInfoSheet(
                 .width(ClashDevDimens.infoSheetWidth)
                 .fillMaxHeight(),
             shape = ClashDevShapes.drawer,
-            color = ClashDevColors.surfacePanelTranslucent,
+            color = ClashDevColors.surfaceStone.copy(alpha = 0.96f),
+            shadowElevation = ClashDevDimens.shadowElevation,
             border = BorderStroke(ClashDevDimens.strokeGold, ClashDevColors.borderGold),
         ) {
             LazyColumn(
@@ -77,34 +81,43 @@ fun BuildingInfoSheet(
                 verticalArrangement = Arrangement.spacedBy(ClashDevDimens.sm),
             ) {
                 item {
+                    ParchmentBannerHeader(
+                        title = stringResource(buildingNameRes(info.type)),
+                        trailing = {
+                            IconButton(
+                                onClick = onClose,
+                                modifier = Modifier.size(ClashDevDimens.minTouchTarget),
+                            ) {
+                                UiAssetIcon(
+                                    assetKey = "ui/icons/icon_close",
+                                    contentDescription = stringResource(R.string.btn_close),
+                                    size = ClashDevDimens.iconMd,
+                                )
+                            }
+                        },
+                    )
+                    Spacer(modifier = Modifier.height(ClashDevDimens.xs))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(buildingNameRes(info.type)),
-                                style = ClashDevTheme.typography.displayTitle,
-                                color = ClashDevColors.accentGold,
-                            )
-                            Text(
-                                text = "${stringResource(R.string.level_fmt, info.level)} • ${stringResource(R.string.hp_fmt, info.hp, info.maxHp)}",
-                                style = ClashDevTheme.typography.microBadge,
-                                color = ClashDevColors.textSecondary,
-                            )
-                        }
-                        IconButton(
-                            onClick = onClose,
-                            modifier = Modifier.size(ClashDevDimens.minTouchTarget),
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_close),
-                                contentDescription = stringResource(R.string.btn_close),
-                                tint = ClashDevColors.textPrimary,
-                            )
-                        }
+                        Text(
+                            text = stringResource(R.string.level_fmt, info.level),
+                            style = ClashDevTheme.typography.hudCounter,
+                            color = ClashDevColors.accentGold,
+                        )
+                        Text(
+                            text = stringResource(R.string.hp_fmt, info.hp, info.maxHp),
+                            style = ClashDevTheme.typography.microBadge,
+                            color = ClashDevColors.textSecondary,
+                        )
                     }
+                    Spacer(modifier = Modifier.height(ClashDevDimens.xs))
+                    BeveledProgressBar(
+                        progress = if (info.maxHp > 0) info.hp.toFloat() / info.maxHp.toFloat() else 0f,
+                        fillColor = ClashDevColors.accentPrimary,
+                    )
                 }
 
                 item {
@@ -144,6 +157,7 @@ fun BuildingInfoSheet(
                         TactilePrimaryButton(
                             text = "${stringResource(R.string.btn_rebuild)} (${stringResource(R.string.build_time_fmt, info.rebuildTimeSec)})",
                             enabled = info.canRebuild,
+                            iconAssetKey = "ui/icons/icon_builder",
                             disabledReason = if (!info.canRebuild) stringResource(errorStringRes(info.rebuildError)) else null,
                             onClick = onRebuildGoldMine,
                         )
@@ -156,6 +170,7 @@ fun BuildingInfoSheet(
                             TactilePrimaryButton(
                                 text = "${stringResource(R.string.btn_upgrade)} (${stringResource(R.string.level_arrow_fmt, info.level, info.level + 1)} • ${stringResource(R.string.build_time_fmt, info.upgradeTimeSec)})",
                                 enabled = info.canUpgrade,
+                                iconAssetKey = "ui/icons/icon_builder",
                                 disabledReason = if (!info.canUpgrade && info.upgradeError.isNotEmpty()) {
                                     stringResource(errorStringRes(info.upgradeError))
                                 } else {
@@ -202,32 +217,39 @@ fun BuildingInfoSheet(
                         }
                     } else {
                         items(info.assignedWorkers, key = { it.id }) { worker ->
-                            Surface(
-                                shape = ClashDevShapes.card,
-                                color = ClashDevColors.surfaceCard,
-                                border = BorderStroke(ClashDevDimens.strokeThin, ClashDevColors.borderDefault),
+                            StoneCardFrame(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentPadding = PaddingValues(ClashDevDimens.sm),
                             ) {
                                 Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(ClashDevDimens.sm),
+                                    modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Column {
-                                        Text(
-                                            text = "${stringResource(workerNameRes(worker.type))} ${stringResource(R.string.level_fmt, worker.level)}",
-                                            style = ClashDevTheme.typography.cardTitle,
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.sm),
+                                    ) {
+                                        UiAssetIcon(
+                                            assetKey = worker.type,
+                                            contentDescription = stringResource(workerNameRes(worker.type)),
+                                            size = ClashDevDimens.portraitSm,
                                         )
-                                        if (worker.upgradeRemainingMs > 0L) {
+                                        Column {
                                             Text(
-                                                text = stringResource(
-                                                    R.string.worker_upgrading_fmt,
-                                                    (worker.upgradeRemainingMs / 1000L).toInt(),
-                                                ),
-                                                style = ClashDevTheme.typography.microBadge,
-                                                color = ClashDevColors.accentAmber,
+                                                text = "${stringResource(workerNameRes(worker.type))} ${stringResource(R.string.level_fmt, worker.level)}",
+                                                style = ClashDevTheme.typography.cardTitle,
                                             )
+                                            if (worker.upgradeRemainingMs > 0L) {
+                                                Text(
+                                                    text = stringResource(
+                                                        R.string.worker_upgrading_fmt,
+                                                        (worker.upgradeRemainingMs / 1000L).toInt(),
+                                                    ),
+                                                    style = ClashDevTheme.typography.microBadge,
+                                                    color = ClashDevColors.accentAmber,
+                                                )
+                                            }
                                         }
                                     }
                                     SmallActionPill(

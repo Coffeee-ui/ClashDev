@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -24,7 +24,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import dev.clashdev.game.R
 import dev.clashdev.game.engine.BattleCheckpointData
@@ -32,12 +31,16 @@ import dev.clashdev.game.engine.BattleHudUiState
 import dev.clashdev.game.engine.BattleResultUiState
 import dev.clashdev.game.engine.BattleTroopCardUi
 import dev.clashdev.game.ui.components.BattleTroopCard
+import dev.clashdev.game.ui.components.BeveledProgressBar
 import dev.clashdev.game.ui.components.CostSummaryRow
+import dev.clashdev.game.ui.components.ParchmentBannerHeader
 import dev.clashdev.game.ui.components.SmallActionPill
 import dev.clashdev.game.ui.components.StarRatingRow
 import dev.clashdev.game.ui.components.StatusBadgePill
+import dev.clashdev.game.ui.components.StoneCardFrame
 import dev.clashdev.game.ui.components.TactilePrimaryButton
 import dev.clashdev.game.ui.components.ThumbActionButton
+import dev.clashdev.game.ui.components.UiAssetIcon
 import dev.clashdev.game.ui.components.campaignLevelNameRes
 import dev.clashdev.game.ui.components.formatDurationSec
 import dev.clashdev.game.ui.components.unitNameRes
@@ -123,11 +126,13 @@ fun BattleHudScreen(
                                 text = stringResource(R.string.boss_wave),
                                 borderColor = ClashDevColors.accentDanger,
                                 textColor = ClashDevColors.accentDanger,
+                                iconAssetKey = "ui/icons/icon_boss_crown",
                             )
                         }
                     }
                     StatusBadgePill(
                         text = stringResource(R.string.destruction_fmt, battleHud.destructionPct),
+                        iconAssetKey = "ui/icons/icon_attack",
                     )
                 }
                 Row(
@@ -152,13 +157,14 @@ fun BattleHudScreen(
                 StatusBadgePill(
                     text = formatDurationSec(battleHud.timeRemainingSec),
                     borderColor = ClashDevColors.borderGold,
+                    iconAssetKey = "ui/icons/icon_timer",
                 )
-                SmallActionPill(
+                StatusBadgePill(
                     text = stringResource(if (speed2x) R.string.speed_2x else R.string.speed_1x),
-                    enabled = true,
-                    bg = if (speed2x) ClashDevColors.accentGold else ClashDevColors.surfacePanelTranslucent,
-                    border = ClashDevColors.borderGold,
+                    containerColor = if (speed2x) ClashDevColors.accentGold else ClashDevColors.surfacePanelTranslucent,
+                    borderColor = ClashDevColors.borderGold,
                     textColor = if (speed2x) ClashDevColors.textOnGold else ClashDevColors.textPrimary,
+                    iconAssetKey = if (speed2x) "ui/icons/icon_speed_2x" else "ui/icons/icon_speed_1x",
                     onClick = onToggleSpeed2x,
                 )
                 SmallActionPill(
@@ -179,6 +185,7 @@ fun BattleHudScreen(
                 stringResource(R.string.rally_cd_fmt, battleHud.heroRallyCdSec)
             },
             iconRes = R.drawable.ic_attack,
+            assetKey = "ui/icons/icon_rally",
             highlighted = battleHud.heroRallyReady,
             enabled = battleHud.heroAlive && battleHud.heroRallyReady && !battleHud.ended,
             onClick = onHeroRally,
@@ -228,26 +235,21 @@ fun PausedBattleDialog(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(ClashDevColors.surfaceCanvas.copy(alpha = 0.72f))
+            .background(ClashDevColors.scrimDark)
             .padding(ClashDevDimens.lg),
         contentAlignment = Alignment.Center,
     ) {
-        Surface(
+        StoneCardFrame(
             modifier = Modifier.widthIn(max = ClashDevDimens.modalMaxWidth),
+            goldBorder = true,
             shape = ClashDevShapes.modal,
-            color = ClashDevColors.surfacePanel,
-            border = BorderStroke(ClashDevDimens.strokeGold, ClashDevColors.borderGold),
+            contentPadding = PaddingValues(ClashDevDimens.lg),
         ) {
             Column(
-                modifier = Modifier.padding(ClashDevDimens.lg),
                 verticalArrangement = Arrangement.spacedBy(ClashDevDimens.md),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(
-                    text = stringResource(R.string.paused),
-                    style = ClashDevTheme.typography.displayTitle,
-                    color = ClashDevColors.accentGold,
-                )
+                ParchmentBannerHeader(title = stringResource(R.string.paused))
                 TactilePrimaryButton(
                     text = stringResource(R.string.resume),
                     onClick = onResume,
@@ -272,24 +274,20 @@ fun ResumeCheckpointDialog(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(ClashDevColors.surfaceCanvas.copy(alpha = 0.78f))
+            .background(ClashDevColors.scrimDark)
             .padding(ClashDevDimens.lg),
         contentAlignment = Alignment.Center,
     ) {
-        Surface(
+        StoneCardFrame(
             modifier = Modifier.widthIn(max = ClashDevDimens.modalMaxWidth),
+            goldBorder = true,
             shape = ClashDevShapes.modal,
-            color = ClashDevColors.surfacePanel,
-            border = BorderStroke(ClashDevDimens.strokeGold, ClashDevColors.borderGold),
+            contentPadding = PaddingValues(ClashDevDimens.lg),
         ) {
-            Column(
-                modifier = Modifier.padding(ClashDevDimens.lg),
-                verticalArrangement = Arrangement.spacedBy(ClashDevDimens.md),
-            ) {
-                Text(
-                    text = stringResource(R.string.battle_resume_title),
-                    style = ClashDevTheme.typography.displayTitle,
-                    color = ClashDevColors.accentGold,
+            Column(verticalArrangement = Arrangement.spacedBy(ClashDevDimens.md)) {
+                ParchmentBannerHeader(
+                    title = stringResource(R.string.battle_resume_title),
+                    leadingAssetKey = "ui/icons/icon_attack",
                 )
                 Text(
                     text = when (checkpoint.mode) {
@@ -336,48 +334,36 @@ fun BattleResultModal(
         "retreat" -> R.string.battle_retreat
         else -> R.string.battle_defeat
     }
-    val titleColor = when (result.outcome) {
-        "victory" -> ClashDevColors.accentPrimary
-        else -> ClashDevColors.accentDanger
-    }
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(ClashDevColors.surfaceCanvas.copy(alpha = 0.78f))
+            .background(ClashDevColors.scrimDark)
             .padding(ClashDevDimens.lg),
         contentAlignment = Alignment.Center,
     ) {
-        Surface(
+        StoneCardFrame(
             modifier = Modifier.widthIn(max = ClashDevDimens.modalMaxWidth),
+            goldBorder = true,
             shape = ClashDevShapes.modal,
-            color = ClashDevColors.surfacePanel,
-            border = BorderStroke(ClashDevDimens.strokeGold, ClashDevColors.borderGold),
+            contentPadding = PaddingValues(ClashDevDimens.lg),
         ) {
-            Column(
-                modifier = Modifier.padding(ClashDevDimens.lg),
-                verticalArrangement = Arrangement.spacedBy(ClashDevDimens.md),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(titleRes),
-                        style = ClashDevTheme.typography.displayTitle,
-                        color = titleColor,
-                    )
-                    if ((result.mode == "campaign" && result.levelId > 0) || result.mode == "lan_attack") {
-                        StarRatingRow(stars = result.stars)
-                    } else {
-                        Text(
-                            text = stringResource(R.string.wave_title_fmt, result.waveNumber),
-                            style = ClashDevTheme.typography.hudCounter,
-                            color = ClashDevColors.accentGold,
-                        )
-                    }
-                }
+            Column(verticalArrangement = Arrangement.spacedBy(ClashDevDimens.md)) {
+                ParchmentBannerHeader(
+                    title = stringResource(titleRes),
+                    leadingAssetKey = if (result.outcome == "victory") "ui/icons/icon_star_on" else "ui/icons/icon_raid",
+                    trailing = {
+                        if ((result.mode == "campaign" && result.levelId > 0) || result.mode == "lan_attack") {
+                            StarRatingRow(stars = result.stars)
+                        } else {
+                            Text(
+                                text = stringResource(R.string.wave_title_fmt, result.waveNumber),
+                                style = ClashDevTheme.typography.hudCounter,
+                                color = ClashDevColors.textOnGold,
+                            )
+                        }
+                    },
+                )
 
                 if (result.mode == "lan_attack") {
                     when {
@@ -481,10 +467,20 @@ fun BattleResultModal(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Text(
-                                            text = "${stringResource(unitNameRes(fate.type))} ${stringResource(R.string.level_fmt, fate.finalLevel)}",
-                                            style = ClashDevTheme.typography.bodyRegular,
-                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.sm),
+                                        ) {
+                                            UiAssetIcon(
+                                                assetKey = fate.type,
+                                                contentDescription = stringResource(unitNameRes(fate.type)),
+                                                size = ClashDevDimens.iconMd,
+                                            )
+                                            Text(
+                                                text = "${stringResource(unitNameRes(fate.type))} ${stringResource(R.string.level_fmt, fate.finalLevel)}",
+                                                style = ClashDevTheme.typography.bodyRegular,
+                                            )
+                                        }
                                         Row(horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.sm)) {
                                             if (fate.finalLevel > fate.startLevel) {
                                                 Text(
@@ -518,21 +514,11 @@ fun BattleResultModal(
                                         horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.sm),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .height(ClashDevDimens.progressHeight)
-                                                .clip(ClashDevShapes.pill)
-                                                .background(ClashDevColors.surfacePanel),
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth(xpFrac)
-                                                    .height(ClashDevDimens.progressHeight)
-                                                    .clip(ClashDevShapes.pill)
-                                                    .background(ClashDevColors.accentXp),
-                                            )
-                                        }
+                                        BeveledProgressBar(
+                                            progress = xpFrac,
+                                            fillColor = ClashDevColors.accentXp,
+                                            modifier = Modifier.weight(1f),
+                                        )
                                         Text(
                                             text = stringResource(
                                                 R.string.xp_bar_fmt,

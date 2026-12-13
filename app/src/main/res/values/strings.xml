@@ -407,4 +407,12 @@
     <string name="desc_level_19" tools:ignore="UnusedResources">Act IV Throne</string>
     <string name="name_level_20">FINAL BOSS: Obsidian Overlord</string>
     <string name="desc_level_20" tools:ignore="UnusedResources">Act IV Final Boss</string>
+
+    <!-- Floating world popups (v1.1.0) -->
+    <string name="popup_wood_fmt">+%1$d Wood</string>
+    <string name="popup_stone_fmt">+%1$d Stone</string>
+    <string name="popup_food_fmt">+%1$d Food</string>
+    <string name="popup_gold_fmt">+%1$d Gold</string>
+    <string name="popup_xp_fmt">+%1$d XP</string>
+    <string name="popup_level_up_fmt">Lv.%1$d!</string>
 </resources>

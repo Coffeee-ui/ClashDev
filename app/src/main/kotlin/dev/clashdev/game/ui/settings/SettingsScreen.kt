@@ -1,12 +1,12 @@
 package dev.clashdev.game.ui.settings
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,13 +17,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,16 +33,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import dev.clashdev.game.BuildConfig
 import dev.clashdev.game.R
 import dev.clashdev.game.engine.NativeEngine
 import dev.clashdev.game.engine.SettingsUiState
 import dev.clashdev.game.ota.OtaStatus
+import dev.clashdev.game.ui.components.ParchmentBannerHeader
 import dev.clashdev.game.ui.components.SmallActionPill
+import dev.clashdev.game.ui.components.StoneCardFrame
 import dev.clashdev.game.ui.components.TactilePrimaryButton
-import dev.clashdev.game.ui.components.crestDrawableRes
+import dev.clashdev.game.ui.components.UiAssetIcon
+import dev.clashdev.game.ui.components.crestAssetKey
 import dev.clashdev.game.ui.components.crestLabelRes
 import dev.clashdev.game.ui.theme.ClashDevColors
 import dev.clashdev.game.ui.theme.ClashDevDimens
@@ -98,43 +98,36 @@ fun SettingsScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(ClashDevColors.surfaceCanvas.copy(alpha = 0.72f))
+            .background(ClashDevColors.scrimDark)
             .padding(ClashDevDimens.lg),
         contentAlignment = Alignment.Center,
     ) {
-        Surface(
+        StoneCardFrame(
             modifier = Modifier.widthIn(max = ClashDevDimens.modalMaxWidth),
+            goldBorder = true,
             shape = ClashDevShapes.modal,
-            color = ClashDevColors.surfacePanel,
-            border = BorderStroke(ClashDevDimens.strokeGold, ClashDevColors.borderGold),
+            contentPadding = PaddingValues(ClashDevDimens.lg),
         ) {
             Column(
-                modifier = Modifier
-                    .padding(ClashDevDimens.lg)
-                    .verticalScroll(rememberScrollState()),
+                modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(ClashDevDimens.sm),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.settings_title),
-                        style = ClashDevTheme.typography.displayTitle,
-                        color = ClashDevColors.accentGold,
-                    )
-                    IconButton(
-                        onClick = onClose,
-                        modifier = Modifier.size(ClashDevDimens.minTouchTarget),
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_close),
-                            contentDescription = stringResource(R.string.btn_close),
-                            tint = ClashDevColors.textPrimary,
-                        )
-                    }
-                }
+                ParchmentBannerHeader(
+                    title = stringResource(R.string.settings_title),
+                    leadingAssetKey = "ui/icons/icon_settings",
+                    trailing = {
+                        IconButton(
+                            onClick = onClose,
+                            modifier = Modifier.size(ClashDevDimens.minTouchTarget),
+                        ) {
+                            UiAssetIcon(
+                                assetKey = "ui/icons/icon_close",
+                                contentDescription = stringResource(R.string.btn_close),
+                                size = ClashDevDimens.iconMd,
+                            )
+                        }
+                    },
+                )
 
                 Text(
                     text = stringResource(R.string.settings_identity_header),
@@ -205,11 +198,10 @@ fun SettingsScreen(
                                 },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(
-                                painter = painterResource(crestDrawableRes(crest)),
+                            UiAssetIcon(
+                                assetKey = crestAssetKey(crest),
                                 contentDescription = stringResource(crestLabelRes(crest)),
-                                tint = if (selected) ClashDevColors.accentGold else ClashDevColors.textSecondary,
-                                modifier = Modifier.size(ClashDevDimens.iconThumb),
+                                size = ClashDevDimens.portraitSm,
                             )
                         }
                     }
@@ -383,27 +375,21 @@ private fun AboutDialog(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ClashDevColors.surfaceCanvas.copy(alpha = 0.78f))
+            .background(ClashDevColors.scrimDark)
             .padding(ClashDevDimens.lg),
         contentAlignment = Alignment.Center,
     ) {
-        Surface(
+        StoneCardFrame(
             modifier = Modifier.widthIn(max = ClashDevDimens.modalMaxWidth),
+            goldBorder = true,
             shape = ClashDevShapes.modal,
-            color = ClashDevColors.surfacePanel,
-            border = BorderStroke(ClashDevDimens.strokeGold, ClashDevColors.borderGold),
+            contentPadding = PaddingValues(ClashDevDimens.lg),
         ) {
             Column(
-                modifier = Modifier
-                    .padding(ClashDevDimens.lg)
-                    .verticalScroll(rememberScrollState()),
+                modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(ClashDevDimens.sm),
             ) {
-                Text(
-                    text = stringResource(R.string.about_title),
-                    style = ClashDevTheme.typography.displayTitle,
-                    color = ClashDevColors.accentGold,
-                )
+                ParchmentBannerHeader(title = stringResource(R.string.about_title))
                 Text(
                     text = stringResource(R.string.about_version_fmt, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
                     style = ClashDevTheme.typography.bodyRegular,
@@ -447,24 +433,20 @@ private fun ResetConfirmDialog(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ClashDevColors.surfaceCanvas.copy(alpha = 0.82f))
+            .background(ClashDevColors.scrimDark)
             .padding(ClashDevDimens.lg),
         contentAlignment = Alignment.Center,
     ) {
-        Surface(
+        StoneCardFrame(
             modifier = Modifier.widthIn(max = ClashDevDimens.modalMaxWidth),
+            goldBorder = false,
             shape = ClashDevShapes.modal,
-            color = ClashDevColors.surfacePanel,
-            border = BorderStroke(ClashDevDimens.strokeGold, ClashDevColors.accentDanger),
+            contentPadding = PaddingValues(ClashDevDimens.lg),
         ) {
-            Column(
-                modifier = Modifier.padding(ClashDevDimens.lg),
-                verticalArrangement = Arrangement.spacedBy(ClashDevDimens.md),
-            ) {
-                Text(
-                    text = stringResource(if (step == 1) R.string.reset_step1_title else R.string.reset_step2_title),
-                    style = ClashDevTheme.typography.displayTitle,
-                    color = ClashDevColors.accentDanger,
+            Column(verticalArrangement = Arrangement.spacedBy(ClashDevDimens.md)) {
+                ParchmentBannerHeader(
+                    title = stringResource(if (step == 1) R.string.reset_step1_title else R.string.reset_step2_title),
+                    leadingAssetKey = "ui/icons/icon_raid",
                 )
                 Text(
                     text = stringResource(if (step == 1) R.string.reset_step1_desc else R.string.reset_step2_desc),
