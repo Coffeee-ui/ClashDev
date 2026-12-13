@@ -27,6 +27,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import dev.clashdev.game.audio.MusicTrack
+import dev.clashdev.game.audio.SfxEvent
 import dev.clashdev.game.engine.BootState
 import dev.clashdev.game.engine.EngineCommand
 import dev.clashdev.game.engine.PlacementCheckUi
@@ -40,8 +42,8 @@ import dev.clashdev.game.ui.army.ArmyScreen
 import dev.clashdev.game.ui.base.ActivePlacementMode
 import dev.clashdev.game.ui.base.CorruptSaveDialog
 import dev.clashdev.game.ui.base.MainBaseScreen
-import dev.clashdev.game.ui.base.SettingsDialog
 import dev.clashdev.game.ui.base.WelcomeBackDialog
+import dev.clashdev.game.ui.settings.SettingsScreen
 import dev.clashdev.game.ui.battle.BattleHudScreen
 import dev.clashdev.game.ui.battle.BattleResultModal
 import dev.clashdev.game.ui.battle.PausedBattleDialog
@@ -75,9 +77,16 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+    override fun onResume() {
+        super.onResume()
+        (application as? ClashDevApp)?.audioManager?.onResume()
+    }
+
     override fun onPause() {
         super.onPause()
-        (application as? ClashDevApp)?.engineHost?.onActivityPause()
+        val app = application as? ClashDevApp ?: return
+        app.audioManager.onPause()
+        app.engineHost.onActivityPause()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -88,7 +97,8 @@ class MainActivity : ComponentActivity() {
         val engineHost = app.engineHost
         val lanService = app.lanService
         val updateManager = app.updateManager
-        isoRenderer = IsoRenderer(engineHost)
+        val audioManager = app.audioManager
+        isoRenderer = IsoRenderer(engineHost, resources.displayMetrics.density)
 
         setContent {
             val bootState by engineHost.bootState.collectAsState()
@@ -141,12 +151,33 @@ class MainActivity : ComponentActivity() {
             var placementMode by remember { mutableStateOf<ActivePlacementMode>(ActivePlacementMode.None) }
             var registrationError by remember { mutableStateOf<String?>(null) }
             var otaAutoChecked by remember { mutableStateOf(false) }
+            var knownPeerKeys by remember { mutableStateOf(emptySet<String>()) }
 
             LaunchedEffect(bootState, settings.autoUpdateCheck) {
                 if (bootState is BootState.Ready && settings.autoUpdateCheck && !otaAutoChecked) {
                     otaAutoChecked = true
                     updateManager.checkForUpdates(activePatchVersion, manual = false)
                 }
+            }
+
+            LaunchedEffect(bootState, sessionMode) {
+                when {
+                    bootState is BootState.NeedsRegistration -> audioManager.playMusic(MusicTrack.MENU)
+                    bootState is BootState.Ready && (
+                        sessionMode == GameSessionMode.RAID ||
+                            sessionMode == GameSessionMode.CAMPAIGN ||
+                            sessionMode == GameSessionMode.LAN_ATTACK
+                        ) -> audioManager.playMusic(MusicTrack.BATTLE)
+                    bootState is BootState.Ready -> audioManager.playMusic(MusicTrack.BASE)
+                }
+            }
+
+            LaunchedEffect(lanPeers) {
+                val keys = lanPeers.map { "${it.host}:${it.port}" }.toSet()
+                if (keys.any { !knownPeerKeys.contains(it) }) {
+                    audioManager.playSfx(SfxEvent.LAN_FOUND)
+                }
+                knownPeerKeys = keys
             }
 
             fun setLanEnabledWithPermission(enabled: Boolean) {
@@ -191,6 +222,12 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(deployFeedback) {
                 deployFeedback?.let { fb ->
                     isoRenderer.pushDeployFeedback(fb.tx, fb.ty, fb.valid)
+                    if (fb.valid) {
+                        audioManager.playSfx(SfxEvent.UI_TAP)
+                        audioManager.hapticTap()
+                    } else {
+                        audioManager.playSfx(SfxEvent.ERROR)
+                    }
                 }
             }
 
@@ -683,8 +720,12 @@ class MainActivity : ComponentActivity() {
                                 }
 
                                 if (showSettings) {
-                                    SettingsDialog(
+                                    SettingsScreen(
                                         settings = settings,
+                                        chiefName = hud.chiefName,
+                                        villageName = hud.villageName,
+                                        crestId = hud.crestId,
+                                        activePatchVersion = activePatchVersion,
                                         otaStatus = otaStatus,
                                         onSetSetting = { key, value ->
                                             if (key == "lan_enabled" && value is Boolean) {
@@ -695,10 +736,28 @@ class MainActivity : ComponentActivity() {
                                                 }
                                             }
                                         },
+                                        onSaveIdentity = { chief, village, crest ->
+                                            scope.launch {
+                                                if (chief != hud.chiefName) {
+                                                    engineHost.execute(EngineCommand.SetSetting("chief_name", chief))
+                                                }
+                                                if (village != hud.villageName) {
+                                                    engineHost.execute(EngineCommand.SetSetting("village_name", village))
+                                                }
+                                                if (crest != hud.crestId) {
+                                                    engineHost.execute(EngineCommand.SetSetting("crest_id", crest))
+                                                }
+                                            }
+                                        },
                                         onCheckUpdatesNow = {
                                             scope.launch {
                                                 updateManager.checkForUpdates(activePatchVersion, manual = true)
                                             }
+                                        },
+                                        onResetVillage = {
+                                            lanService.setLanEnabled(false)
+                                            showSettings = false
+                                            engineHost.resetVillage()
                                         },
                                         onClose = { showSettings = false },
                                     )

@@ -267,6 +267,27 @@
     <string name="ota_bundle_ready_fmt">Data patch %1$d ready on next restart.</string>
     <string name="ota_check_failed">Update server unreachable.</string>
 
+    <!-- Phase G Settings, Identity, Reset, About & Audits -->
+    <string name="settings_identity_header">VILLAGE IDENTITY</string>
+    <string name="btn_save_identity">Save Identity</string>
+    <string name="identity_saved">Identity updated</string>
+    <string name="settings_reset_village">Reset Village</string>
+    <string name="settings_about">About</string>
+    <string name="reset_step1_title">Reset Village?</string>
+    <string name="reset_step1_desc">This will permanently erase your village save and backup on this device.</string>
+    <string name="reset_step2_title">Confirm Final Reset</string>
+    <string name="reset_step2_desc">All buildings, troops, campaign stars, and LAN logs will be deleted and cannot be recovered.</string>
+    <string name="btn_confirm_reset">Delete Everything</string>
+    <string name="about_title">About ClashDev</string>
+    <string name="about_version_fmt">App Version: %1$s (%2$d)</string>
+    <string name="about_patch_fmt">Data Patch Version: %1$d</string>
+    <string name="about_engine_fmt">Engine Version: v%1$d</string>
+    <string name="about_licenses_header">OPEN-SOURCE LICENSES</string>
+    <string name="about_licenses_body">nlohmann/json (MIT License)\nGoogle Tink (Apache License 2.0)\nJetpack Compose &amp; AndroidX (Apache License 2.0)\nGoogleTest (BSD-3-Clause License)</string>
+    <string name="percent_fmt">%1$d%%</string>
+    <string name="btn_minus">-</string>
+    <string name="btn_plus">+</string>
+
     <string name="crest_shield_01">Shield</string>
     <string name="crest_axe_01">Axe</string>
     <string name="crest_crown_01">Crown</string>

@@ -202,7 +202,7 @@ private fun UpcomingQueueCard(
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.xs)) {
                     SmallActionPill(
-                        text = "-",
+                        text = stringResource(R.string.btn_minus),
                         enabled = entry.desiredBuilders > 1,
                         bg = ClashDevColors.surfacePanel,
                         border = ClashDevColors.borderDefault,
@@ -210,7 +210,7 @@ private fun UpcomingQueueCard(
                         onClick = { onSetDesired(entry.desiredBuilders - 1) },
                     )
                     SmallActionPill(
-                        text = "+",
+                        text = stringResource(R.string.btn_plus),
                         enabled = entry.desiredBuilders < maxBuilders,
                         bg = ClashDevColors.surfacePanel,
                         border = ClashDevColors.borderDefault,
