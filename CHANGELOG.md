@@ -13,6 +13,7 @@ All notable changes to ClashDev are recorded here. Format: [Keep a Changelog](ht
 - Engine command/query API for base/economy/builder/worker/save/settings/tutorial commands (`§28`, `§29.1`), GoogleTest suite (`21` tests), and prototype CLI runner (`tools/sim_cli.cpp`).
 
 ### Docs
+- Resolved `OQ-001` (`§19.8`, `§26.1`), `OQ-002` (`§19.5`, `§26.1`), and `OQ-003` (`§11.2`, `§27.4`, `§28.1`) in `docs/OPEN_QUESTIONS.md`.
 - Added repository bootstrap files (`README.md`, `.gitattributes`, `.gitignore`, `docs/OPEN_QUESTIONS.md`, `docs/GOLDEN_VECTORS.md`, `docs/srs/phase-a-engine-core.md`) per `AGENTS.md §4` & `§12` and recorded verified Phase A golden vectors (`§24.3`).
 - Repository bootstrap: `AGENTS.md`, `docs/SPEC.md` (ClashDev v1.1 specification), `assets/game_config.json`, `assets/campaign_levels.json`.
 - Specification v1.1: corrected formulas and XP table, completed army, battle, raid, campaign, offline, LAN, save and OTA rules (`§16–33`).
