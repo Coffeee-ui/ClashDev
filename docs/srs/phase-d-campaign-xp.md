@@ -26,15 +26,15 @@ Implement the 4-Act 20-level Campaign progression (`campaign.h/.cpp`), `Campaign
 
 ## Acceptance Criteria
 
-- [ ] Pure C++17 integer-only implementation (no `float`/`double`, `std::pow`, `sqrt`, `<random>`, or unordered iteration inside `core/`, and zero hardcoded balance values)
-- [ ] `CampaignLayoutBuilder::build(level)` output matches `app/src/main/assets/campaign_levels.json` byte-for-byte across all 20 levels (`SPEC §23.2`, `§31.2`)
-- [ ] `campaign_layout_test.cpp`, `campaign_loot_and_stars_test.cpp`, `veteran_xp_and_casualties_test.cpp`, and `campaign_golden_hash_test.cpp` pass under `ctest` with 0 compiler warnings
-- [ ] Determinism golden battle (`seed=42`, Campaign Level 10) produces identical `stateHash` across repeated runs and is recorded in `docs/GOLDEN_VECTORS.md` (`SPEC §31.2`)
-- [ ] `OfflineResolver::resolve` advances `returning` (`30 s`) survivors into `healing` / `stationed` cleanly (`SPEC §20.5–20.6`, `§24.2`)
-- [ ] `CampaignMapScreen`, `PreBattleScoutDrawer`, `BattleTroopCard` dock, 3 deploy gestures, deploy perimeter/drop/level-up FX, and `BattleResultModal` use `DESIGN.md §2` tokens and `strings.xml` only with zero gameplay logic in Kotlin
-- [ ] `BattleCheckpointTest.kt` (JUnit 5) passes including Campaign checkpoint persistence (`level_id`, `deployments`, `rally_ticks`)
-- [ ] `:app:assembleGithubDebug`, `:app:assemblePlayDebug`, `:app:testGithubDebugUnitTest`, and `:app:lintGithubDebug` pass with 0 errors/warnings; `play` manifest lacks `REQUEST_INSTALL_PACKAGES`
-- [ ] `CHANGELOG.md` updated
+- [x] Pure C++17 integer-only implementation (no `float`/`double`, `std::pow`, `sqrt`, `<random>`, or unordered iteration inside `core/`, and zero hardcoded balance values)
+- [x] `CampaignLayoutBuilder::build(level)` output matches `app/src/main/assets/campaign_levels.json` byte-for-byte across all 20 levels (`SPEC §23.2`, `§31.2`)
+- [x] `campaign_layout_test.cpp`, `campaign_loot_and_stars_test.cpp`, `veteran_xp_and_casualties_test.cpp`, and `campaign_golden_hash_test.cpp` pass under `ctest` with 0 compiler warnings
+- [x] Determinism golden battle (`seed=42`, Campaign Level 10) produces identical `stateHash` across repeated runs and is recorded in `docs/GOLDEN_VECTORS.md` (`SPEC §31.2`)
+- [x] `OfflineResolver::resolve` advances `returning` (`30 s`) survivors into `healing` / `stationed` cleanly (`SPEC §20.5–20.6`, `§24.2`)
+- [x] `CampaignMapScreen`, `PreBattleScoutDrawer`, `BattleTroopCard` dock, 3 deploy gestures, deploy perimeter/drop/level-up FX, and `BattleResultModal` use `DESIGN.md §2` tokens and `strings.xml` only with zero gameplay logic in Kotlin
+- [x] `BattleCheckpointTest.kt` (JUnit 5) passes including Campaign checkpoint persistence (`level_id`, `deployments`, `rally_ticks`)
+- [x] `:app:assembleGithubDebug`, `:app:assemblePlayDebug`, `:app:testGithubDebugUnitTest`, and `:app:lintGithubDebug` pass with 0 errors/warnings; `play` manifest lacks `REQUEST_INSTALL_PACKAGES`
+- [x] `CHANGELOG.md` updated
 
 ## Test Suites
 

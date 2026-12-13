@@ -19,10 +19,11 @@ Verified via `ctest` (`GoldenVectorTest.*` and `MathCoreTest.*`):
 | `G4` | `600 s` (`600,000 ms`) project, 50 ms ticks, `k = 1..6` builders | Completes on ticks: `12000` (`k=1`), `6798` (`k=2`), `4875` (`k=3`), `3851` (`k=4`), `3207` (`k=5`), `2762` (`k=6`) | `§17.3`, `§24.3` |
 | `G5` | Archer Tower Lv2 cost (`mul_bp(150, 16500)`, `mul_bp(180, 16500)`) | `248 Wood, 297 Stone` | `§19.2`, `§24.3` |
 
-## Phase C Determinism Golden Battle (`§31.2`)
+## Phase C & D Determinism Golden Battles (`§31.2`)
 
-Verified via `ctest` (`BattleTest.HomeTileOrderAndGoldenDeterminismSeed42`):
+Verified via `ctest` (`BattleTest.HomeTileOrderAndGoldenDeterminismSeed42` and `CampaignGoldenHashTest.Level10Seed42ProducesIdenticalStateHashAcrossRuns`):
 
 | ID | Setup | Verified Output | SPEC § |
 | :-: | :--- | :--- | :-: |
-| `B1` | Base Defense `wave = 1`, `seed = 42`, starter Town Hall + 1 Archer Tower + 2 Swordsmen + Hero + Raiders | `state_hash = 0xc8c130b2a029a446` (`14465897021840139334`), `ticks = 455`, `destruction_pct = 100`, `stars = 3` | `§21`, `§31.2` |
+| `B1` | Synthetic Campaign `seed = 42`, Town Hall + Archer Tower + Cannon + Hut + 5 Walls vs. Hero Lv3 + 2 Spartans + 2 Crossbowmen + Garrison | `state_hash = 0x32de43873ba02236` (`3665441394826158646`), `ticks = 455`, `destruction_pct = 100`, `stars = 3` *(updated from `0xc8c130b2a029a446` after fixing same-tick duplicate `XP_kill`)* | `§21`, `§31.2` |
+| `B2` | Campaign Level 10 (`BOSS: Ironjaw's Bastion`), `seed = 42`, Hero Lv3 + 4 Spartans + 4 Swordsmen + 4 Crossbowmen + 4 Archers | `state_hash = 0xb1718f7964857f25` (`12786158568621834021`), `ticks = 732`, `destruction_pct = 100`, `stars = 3` | `§21`, `§23`, `§31.2` |
