@@ -60,16 +60,18 @@ Implement the pure C++17 integer-only simulation foundation in `core/` (plus a m
 
 ## Acceptance Criteria
 
-- [ ] `core/CMakeLists.txt` builds `clashdev_core` (C++17, `-Wall -Wextra -Wconversion -Werror -fno-rtti` under Clang/GCC and `/W4 /WX` under MSVC) and `clashdev_tests` (GoogleTest)
-- [ ] Zero `float`, `double`, `std::pow`, `std::sqrt`, `<random>`, or unordered-container logic iteration in `core/include/` and `core/src/`
-- [ ] Zero hardcoded balance literals in `core/src/` (excluding frozen `§17.3` lookup tables in `tables.cpp`); all values loaded from `app/src/main/assets/game_config.json`
-- [ ] All 5 Golden Vectors in `§24.3` (G1–G5), `§17.3` table checks, and `§19.2` cost/time/HP tables pass
-- [ ] TH 1–5 placement caps, terrain rules (`§18.1–18.2`), multi-builder join/leave, queue waiting slots, TH dependency chaining, cancel refunds, instant finish, Ancient Gold Mine rebuild/slots, and worker management (`§19`) pass
-- [ ] Piecewise Offline Resolver matches live 50 ms tick stepping (`§24.2`) and enforces 12 h 100% + 12 h 25% + 0% caps and raid timer ready-hold
-- [ ] `NEW_GAME` starter village, `toJson`/`fromJson` round-trip, SHA-256 checksum verification, `save_version` 0 → 1 migration, `ERR_SAVE_TOO_NEW`, and `over_cap` safety (`§26.1–26.4`) pass
-- [ ] Android NDK (`arm64-v8a`, `android-29`) builds `libclashdev_core.so` with zero warnings under `-Wall -Wextra -Wconversion -Werror -fno-rtti`
-- [ ] `tools/sim_cli.cpp` executes `NEW_GAME`, upgrades starter Farm, advances 2 hours offline, and prints valid JSON summary
-- [ ] `docs/GOLDEN_VECTORS.md` and `CHANGELOG.md` updated
+- [x] `core/CMakeLists.txt` builds `clashdev_core` (C++17, `-Wall -Wextra -Wconversion -Werror -fno-rtti` under Clang/GCC and `/W4 /WX` under MSVC) and `clashdev_tests` (GoogleTest)
+- [x] Zero `float`, `double`, `std::pow`, `std::sqrt`, `<random>`, or unordered-container logic iteration in `core/include/` and `core/src/`
+- [x] Zero hardcoded balance literals in `core/src/` (excluding frozen `§17.3` lookup tables in `tables.cpp`); all values loaded from `app/src/main/assets/game_config.json`
+- [x] All 5 Golden Vectors in `§24.3` (G1–G5), `§17.3` table checks, and `§19.2` cost/time/HP tables pass
+- [x] TH 1–5 placement caps, terrain rules (`§18.1–18.2`), multi-builder join/leave, queue waiting slots, TH dependency chaining, cancel refunds, instant finish, Ancient Gold Mine rebuild/slots, and worker management (`§19`) pass
+- [x] Piecewise Offline Resolver matches live 50 ms tick stepping (`§24.2`) and enforces 12 h 100% + 12 h 25% + 0% caps and raid timer ready-hold
+- [x] `NEW_GAME` starter village, `toJson`/`fromJson` round-trip, SHA-256 checksum verification, `save_version` 0 → 1 migration, `ERR_SAVE_TOO_NEW`, and `over_cap` safety (`§26.1–26.4`) pass
+- [x] Android NDK (`arm64-v8a`, `android-29`) builds `libclashdev_core.so` with zero warnings under `-Wall -Wextra -Wconversion -Werror -fno-rtti`
+- [x] `tools/sim_cli.cpp` executes `NEW_GAME`, upgrades starter Farm, advances 2 hours offline, and prints valid JSON summary
+- [x] `docs/GOLDEN_VECTORS.md` and `CHANGELOG.md` updated
+
+> Note: Android Gradle wrapper (`:app`) checks in `AGENTS.md §7` begin in Phase B when the Android Kotlin shell module is scaffolded.
 
 ## Test Suites
 

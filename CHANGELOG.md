@@ -5,7 +5,14 @@ All notable changes to ClashDev are recorded here. Format: [Keep a Changelog](ht
 ## [Unreleased]
 
 ### Added
-- Repository bootstrap: `AGENTS.md`, `docs/SPEC.md` (ClashDev v1.1 specification), `assets/game_config.json`, `assets/campaign_levels.json`.
+- Phase A C++17 deterministic engine core (`core/`) with integer-only math, SplitMix64 `Rng`, and frozen constant tables (`§16.2`, `§17`).
+- Config loader (`GameConfig`) with 40×40 Home Map terrain classification and placement validation (`§18.1–18.2`, `§27.4`).
+- Economy milli-unit accumulation, multi-builder collaboration (`k^0.82`), project & upgrade queue state machine, wall batching, Ancient Gold Mine rebuild/slots, worker management, and Gold instant finish (`§17.4`, `§19`).
+- Piecewise Offline Resolver with 12 h 100% + 12 h 25% production caps and raid timer ready-hold (`§24`).
+- `player_save.json` v1 codec with SHA-256 checksum verification, `save_version` 0 → 1 migration, and `over_cap` config safety (`§26.1–26.4`).
+- Engine command/query API for base/economy/builder/worker/save/settings/tutorial commands (`§28`, `§29.1`), GoogleTest suite (`21` tests), and prototype CLI runner (`tools/sim_cli.cpp`).
 
 ### Docs
+- Added repository bootstrap files (`README.md`, `.gitattributes`, `.gitignore`, `docs/OPEN_QUESTIONS.md`, `docs/GOLDEN_VECTORS.md`, `docs/srs/phase-a-engine-core.md`) per `AGENTS.md §4` & `§12` and recorded verified Phase A golden vectors (`§24.3`).
+- Repository bootstrap: `AGENTS.md`, `docs/SPEC.md` (ClashDev v1.1 specification), `assets/game_config.json`, `assets/campaign_levels.json`.
 - Specification v1.1: corrected formulas and XP table, completed army, battle, raid, campaign, offline, LAN, save and OTA rules (`§16–33`).
