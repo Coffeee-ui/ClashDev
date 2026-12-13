@@ -124,11 +124,11 @@ fun WelcomeBackDialog(
 @Composable
 fun SettingsDialog(
     settings: SettingsUiState,
-    otaStatus: OtaStatus = OtaStatus.Idle,
     onSetSetting: (key: String, value: Any) -> Unit,
-    onCheckUpdatesNow: () -> Unit = {},
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    otaStatus: OtaStatus = OtaStatus.Idle,
+    onCheckUpdatesNow: () -> Unit = {},
 ) {
     Box(
         modifier = modifier
