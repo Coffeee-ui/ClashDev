@@ -27,6 +27,14 @@ class BattleCheckpointTest {
     }
 
     @Test
+    fun `campaign battle checkpoint preserves level_id deployments and rally ticks`(@TempDir dir: File) {
+        val repo = AtomicSaveRepository(dir)
+        val campaignCp = """{"battle_id":"b_camp","mode":"campaign","seed":"98765","wave_number":7,"call_early":false,"level_id":7,"deployments":[{"tick":0,"entity":"u_101","x_mt":1500,"y_mt":19500}],"rally_ticks":[310],"checkpoint_tick":900,"started_epoch_ms":1797100000000,"deployed_unit_ids":["u_101"]}"""
+        repo.writeBattleCheckpoint(campaignCp)
+        assertEquals(campaignCp, repo.readBattleCheckpoint())
+    }
+
+    @Test
     fun `corrupt battle checkpoint returns null`(@TempDir dir: File) {
         val repo = AtomicSaveRepository(dir)
         File(dir, AtomicSaveRepository.CHECKPOINT_FILE_NAME).writeText("{corrupt json")
