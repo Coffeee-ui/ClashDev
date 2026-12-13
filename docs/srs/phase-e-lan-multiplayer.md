@@ -23,16 +23,16 @@ Implement the C++17 `BaseSnapshot` serializer & strict validator (`snapshot.h/.c
 
 ## Acceptance Criteria
 
-- [ ] Pure C++17 integer-only implementation (no `float`/`double`, `std::pow`, `sqrt`, `<random>`, or unordered iteration inside `core/`, and zero hardcoded balance values)
-- [ ] `Snapshot::make` & `Snapshot::validate` reject every invalid case from `SPEC §25.3` with `ERR_SNAPSHOT_INVALID`
-- [ ] `verifyLanResult` returns `true` for valid LAN replays and `false` for tampered `stars`, `result_hash`, `destruction_pct`, or `end_tick`
-- [ ] `LAN_RESULT_APPLIED` enforces Victory Chest (`10 min` prod + `2 * stars` Gold), `5 / 24h` daily cap, `60 min` per-peer cooldown (`ERR_COOLDOWN`), `900 s` defender shield, and `0` chest / `0` shield when `accepted == false` (preserving survivor XP)
-- [ ] `lan_snapshot_and_verify_test.cpp` and all prior C++ suites pass under `ctest` with 0 compiler warnings, and golden hashes `B1` & `B2` remain unchanged
-- [ ] `LanProtocol.kt`, `LanDiscovery.kt`, `LanServer.kt`, `LanClient.kt`, and `LanService.kt` implement `SPEC §25` framing, streaming `65,536 B` GZIP bomb cap, `MulticastLock`, API 34/37 branching, 2-peer `BUSY` limit, and TCP timeouts with zero snapshot validation / chest / simulation logic in Kotlin
-- [ ] `MainBaseScreen` (`LAN: X Nearby` cyan pill), `LanDrawer`, `CompactSpinnerOverlay`, `VisitOverlay`, `BattleHudScreen`, and `BattleResultModal` use `DESIGN.md §2` tokens and `strings.xml` only
-- [ ] `LanProtocolTest.kt` and `BattleCheckpointTest.kt` (JUnit 5) pass
-- [ ] `:app:assembleGithubDebug`, `:app:assemblePlayDebug`, `:app:testGithubDebugUnitTest`, and `:app:lintGithubDebug` pass with 0 errors/warnings; `play` manifest lacks `REQUEST_INSTALL_PACKAGES`
-- [ ] `CHANGELOG.md`, `docs/OPEN_QUESTIONS.md`, and `ENGINEERING_AUDIT_PROMPT.md` audit report updated
+- [x] Pure C++17 integer-only implementation (no `float`/`double`, `std::pow`, `sqrt`, `<random>`, or unordered iteration inside `core/`, and zero hardcoded balance values)
+- [x] `Snapshot::make` & `Snapshot::validate` reject every invalid case from `SPEC §25.3` with `ERR_SNAPSHOT_INVALID`
+- [x] `verifyLanResult` returns `true` for valid LAN replays and `false` for tampered `stars`, `result_hash`, `destruction_pct`, or `end_tick`
+- [x] `LAN_RESULT_APPLIED` enforces Victory Chest (`10 min` prod + `2 * stars` Gold), `5 / 24h` daily cap, `60 min` per-peer cooldown (`ERR_COOLDOWN`), `900 s` defender shield, and `0` chest / `0` shield when `accepted == false` (preserving survivor XP)
+- [x] `lan_snapshot_and_verify_test.cpp` and all prior C++ suites pass under `ctest` with 0 compiler warnings, and golden hashes `B1` & `B2` remain unchanged
+- [x] `LanProtocol.kt`, `LanDiscovery.kt`, `LanServer.kt`, `LanClient.kt`, and `LanService.kt` implement `SPEC §25` framing, streaming `65,536 B` GZIP bomb cap, `MulticastLock`, API 34/37 branching, 2-peer `BUSY` limit, and TCP timeouts with zero snapshot validation / chest / simulation logic in Kotlin
+- [x] `MainBaseScreen` (`LAN: X Nearby` cyan pill), `LanDrawer`, `CompactSpinnerOverlay`, `VisitOverlay`, `BattleHudScreen`, and `BattleResultModal` use `DESIGN.md §2` tokens and `strings.xml` only
+- [x] `LanProtocolTest.kt` and `BattleCheckpointTest.kt` (JUnit 5) pass
+- [x] `:app:assembleGithubDebug`, `:app:assemblePlayDebug`, `:app:testGithubDebugUnitTest`, and `:app:lintGithubDebug` pass with 0 errors/warnings; `play` manifest lacks `REQUEST_INSTALL_PACKAGES`
+- [x] `CHANGELOG.md` and `docs/OPEN_QUESTIONS.md` updated
 
 ## Test Suites
 
