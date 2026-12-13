@@ -20,6 +20,7 @@ import javax.microedition.khronos.opengles.GL10
  */
 class IsoRenderer(
     private val engineHost: EngineHost,
+    private val density: Float = 1f,
 ) : GLSurfaceView.Renderer {
     val camera = Camera2D()
     private val batch = SpriteBatch()
@@ -106,6 +107,8 @@ class IsoRenderer(
             showDeployBand = showDeployBand,
             dropFeedbacks = fbList,
             nowMs = nowMs,
+            colorblind = colorblindMode,
+            density = density,
         )
         for (entity in sortedEntities) {
             sprites.drawPass2Entity(batch, camera, entity, nowMs)

@@ -37,17 +37,56 @@ class LanServer(
     private val verifyLanResult: (snapshotJson: String, resultJson: String) -> Boolean,
     private val onApplyDefenderShield: (battleId: String, shieldUntilEpochMs: Long) -> Unit,
     private val onIncomingEmote: (chiefName: String, emoteId: Int) -> Unit,
+    private val maxVisitIdleTimeouts: Int = DEFAULT_MAX_VISIT_IDLE_TIMEOUTS,
 ) {
+    private data class IssuedSnapshot(
+        val rawJson: String,
+        val issuedAtMs: Long,
+    )
+
     private val running = AtomicBoolean(false)
     private val activePeers = AtomicInteger(0)
     private var serverSocket: ServerSocket? = null
     private var acceptExecutor: ExecutorService? = null
     private var peerExecutor: ExecutorService? = null
-    private val issuedSnapshotsByAttacker = ConcurrentHashMap<String, String>()
+    private val issuedSnapshotsByAttacker = ConcurrentHashMap<String, IssuedSnapshot>()
 
     @Volatile
     var boundPort: Int = 0
         private set
+
+    internal fun activePeerCount(): Int = activePeers.get()
+
+    internal fun issuedSnapshotCount(): Int = issuedSnapshotsByAttacker.size
+
+    internal fun evictExpiredIssuedSnapshots(nowMs: Long = clock.wallMs()) {
+        val it = issuedSnapshotsByAttacker.entries.iterator()
+        while (it.hasNext()) {
+            val entry = it.next()
+            if (nowMs - entry.value.issuedAtMs > SNAPSHOT_TTL_MS) {
+                it.remove()
+            }
+        }
+    }
+
+    internal fun recordIssuedSnapshot(attackerId: String, rawSnap: String, nowMs: Long = clock.wallMs()) {
+        evictExpiredIssuedSnapshots(nowMs)
+        if (!issuedSnapshotsByAttacker.containsKey(attackerId) &&
+            issuedSnapshotsByAttacker.size >= MAX_ISSUED_SNAPSHOTS
+        ) {
+            val oldest = issuedSnapshotsByAttacker.entries.minByOrNull { it.value.issuedAtMs }
+            if (oldest != null) {
+                issuedSnapshotsByAttacker.remove(oldest.key, oldest.value)
+            }
+        }
+        issuedSnapshotsByAttacker[attackerId] = IssuedSnapshot(rawSnap, nowMs)
+    }
+
+    internal fun consumeIssuedSnapshot(attackerId: String, nowMs: Long = clock.wallMs()): String? {
+        evictExpiredIssuedSnapshots(nowMs)
+        val entry = issuedSnapshotsByAttacker.remove(attackerId) ?: return null
+        return if (nowMs - entry.issuedAtMs <= SNAPSHOT_TTL_MS) entry.rawJson else null
+    }
 
     fun start(): Int {
         if (running.get() && boundPort > 0) {
@@ -59,7 +98,7 @@ class LanServer(
         boundPort = ss.localPort
         running.set(true)
         acceptExecutor = Executors.newSingleThreadExecutor()
-        peerExecutor = Executors.newCachedThreadPool()
+        peerExecutor = Executors.newFixedThreadPool(MAX_CONCURRENT_PEERS + 2)
         acceptExecutor?.execute {
             while (running.get() && !ss.isClosed) {
                 val client = try {
@@ -138,8 +177,10 @@ class LanServer(
                 return
             }
 
+            val nowMs = clock.wallMs()
+            evictExpiredIssuedSnapshots(nowMs)
             val hasIssuedSnapshot = issuedSnapshotsByAttacker.containsKey(hello.playerId)
-            val shielded = id.shieldUntilEpochMs > clock.wallMs()
+            val shielded = id.shieldUntilEpochMs > nowMs
             if (hello.role == "attack" && shielded && !hasIssuedSnapshot) {
                 LanProtocol.writeControlJson(
                     output,
@@ -155,11 +196,14 @@ class LanServer(
                 LanProtocol.encodeHelloAck(HelloAckPayload(accept = true, reason = null)),
             )
 
+            var consecutiveTimeouts = 0
             while (running.get() && !socket.isClosed) {
                 val frame = try {
-                    LanProtocol.readFrame(input, LanProtocol.CONTROL_MAX_BYTES, cfg.snapshotMaxCompressedBytes)
+                    LanProtocol.readFrame(input, LanProtocol.CONTROL_MAX_BYTES, cfg.snapshotMaxCompressedBytes).also {
+                        consecutiveTimeouts = 0
+                    }
                 } catch (timeout: SocketTimeoutException) {
-                    if (hello.role == "visit") {
+                    if (hello.role == "visit" && ++consecutiveTimeouts < maxVisitIdleTimeouts) {
                         continue
                     } else {
                         throw timeout
@@ -185,7 +229,7 @@ class LanServer(
                                 LanProtocol.gunzipBounded(gz, cfg.snapshotMaxRawBytes),
                                 StandardCharsets.UTF_8,
                             )
-                            issuedSnapshotsByAttacker[hello.playerId] = rawSnap
+                            recordIssuedSnapshot(hello.playerId, rawSnap, clock.wallMs())
                         }
                         LanProtocol.writeFrame(
                             output,
@@ -215,7 +259,7 @@ class LanServer(
                         }
                         val rawResult = String(frame.payload, StandardCharsets.UTF_8)
                         val result = LanProtocol.parseBattleResult(rawResult)
-                        val snapJson = issuedSnapshotsByAttacker.remove(hello.playerId)
+                        val snapJson = consumeIssuedSnapshot(hello.playerId, clock.wallMs())
                         val valid = snapJson != null &&
                             result.attackerId == hello.playerId &&
                             result.defenderId == id.playerId &&
@@ -268,5 +312,8 @@ class LanServer(
 
     companion object {
         const val MAX_CONCURRENT_PEERS = 2
+        const val MAX_ISSUED_SNAPSHOTS = 32
+        const val SNAPSHOT_TTL_MS = 10L * 60L * 1000L
+        const val DEFAULT_MAX_VISIT_IDLE_TIMEOUTS = 60
     }
 }

@@ -209,7 +209,7 @@ void completeProject(GameState& state, const GameConfig& config, const ActivePro
     events.push_back(BuilderEvent{"PROJECT_DONE", proj.project_id});
 }
 
-bool isQueueEntryRunnable(const GameState& state, const QueueEntry& q) {
+bool isQueueEntryRunnable(const GameState& state, const GameConfig& config, const QueueEntry& q) {
     if (!q.requires_project_id.empty()) {
         return false;
     }
@@ -222,10 +222,13 @@ bool isQueueEntryRunnable(const GameState& state, const QueueEntry& q) {
         return true;
     }
     if (q.action == "upgrade" || q.action == "upgrade_batch") {
-        return q.target_level <= state.town_hall_level;
+        const int32_t cap = (q.building_type == "ancient_gold_mine")
+                                ? config.thLimit(state.town_hall_level).gold_mine_cap
+                                : state.town_hall_level;
+        return q.target_level <= cap;
     }
     if (q.action == "rebuild") {
-        return state.town_hall_level >= 2;
+        return config.thLimit(state.town_hall_level).gold_mine_cap >= 1;
     }
     return true;
 }
@@ -635,7 +638,8 @@ ErrorCode BuilderQueue::upgradeWallBatch(GameState& state,
                                          int32_t desiredBuilders,
                                          const std::string& requiresProjectId,
                                          std::string* outProjectId) {
-    if (ids.empty() || ids.size() > 25u) {
+    const size_t maxWallBatch = static_cast<size_t>(std::max<int32_t>(1, config.constants().wall_batch_max));
+    if (ids.empty() || ids.size() > maxWallBatch) {
         return ErrorCode::ERR_BAD_PARAMS;
     }
 
@@ -1001,7 +1005,7 @@ void BuilderQueue::dispatch(GameState& state, const GameConfig& config) {
         // Priority (b): first runnable queue entry in index order
         int32_t runIdx = -1;
         for (int32_t i = 0; i < static_cast<int32_t>(state.upgrade_queue.size()); ++i) {
-            if (isQueueEntryRunnable(state, state.upgrade_queue[static_cast<size_t>(i)])) {
+            if (isQueueEntryRunnable(state, config, state.upgrade_queue[static_cast<size_t>(i)])) {
                 runIdx = i;
                 break;
             }
@@ -1069,127 +1073,113 @@ std::vector<BuilderEvent> BuilderQueue::tick(GameState& state, const GameConfig&
         return events;
     }
 
-    // Track per-project remaining ms from dtMs so a project finishing mid-interval
-    // does not give a newly dispatched project more than the remaining sub-interval.
-    std::map<std::string, int64_t> projBudget;
-    for (const auto& p : state.active_projects) {
-        projBudget[p.project_id] = dtMs;
-    }
+    const auto& speedTable = config.tables().builder_speed_bp;
+    int64_t remDtMs = dtMs;
 
-    while (true) {
+    while (remDtMs > 0 && !state.active_projects.empty()) {
+        // Compute earliest event across active projects: either a builder finishing dispatch wait
+        // or a project completing its remaining work at constant active builder count k.
+        int64_t minEventMs = remDtMs;
+        bool anyProgress = false;
+
+        for (const auto& proj : state.active_projects) {
+            if (proj.paused || proj.assigned_builder_ids.empty()) {
+                continue;
+            }
+            if (proj.work_remaining_ms <= 0) {
+                minEventMs = 0;
+                anyProgress = true;
+                break;
+            }
+            int32_t k = 0;
+            for (const auto& bid : proj.assigned_builder_ids) {
+                const Builder* b = state.findBuilder(bid);
+                if (!b) continue;
+                if (b->dispatch_wait_ms <= 0) {
+                    ++k;
+                } else {
+                    anyProgress = true;
+                    if (b->dispatch_wait_ms < minEventMs) {
+                        minEventMs = b->dispatch_wait_ms;
+                    }
+                }
+            }
+            if (k > 0 && !speedTable.empty()) {
+                anyProgress = true;
+                const size_t idx = static_cast<size_t>(std::min<int32_t>(k, static_cast<int32_t>(speedTable.size())) - 1);
+                const int64_t speedBp = speedTable[idx];
+                const int64_t needed = proj.work_remaining_ms * 10000 - proj.work_carry;
+                const int64_t finishMs = (needed <= 0) ? 0 : ceil_div(needed, speedBp);
+                if (finishMs < minEventMs) {
+                    minEventMs = finishMs;
+                }
+            }
+        }
+
+        if (!anyProgress) {
+            break;
+        }
+
+        const int64_t stepMs = std::min(remDtMs, minEventMs);
         std::vector<std::string> order;
         order.reserve(state.active_projects.size());
         for (const auto& p : state.active_projects) {
-            auto it = projBudget.find(p.project_id);
-            if (it != projBudget.end() && it->second > 0) {
-                order.push_back(p.project_id);
-            }
-        }
-        if (order.empty()) {
-            break;
+            order.push_back(p.project_id);
         }
         std::sort(order.begin(), order.end(), [](const std::string& a, const std::string& b) {
             return entityOrderKey(a) < entityOrderKey(b);
         });
 
-        std::vector<std::pair<ActiveProject, int64_t>> completed;
+        std::vector<ActiveProject> completed;
         for (const auto& pid : order) {
             ActiveProject* proj = state.findActiveProject(pid);
-            if (!proj) continue;
-            int64_t remMs = projBudget[pid];
-            projBudget[pid] = 0;
-
-            if (proj->paused || proj->assigned_builder_ids.empty()) {
+            if (!proj || proj->paused || proj->assigned_builder_ids.empty()) {
                 continue;
             }
-
-            while (remMs > 0 && proj->work_remaining_ms > 0) {
-                int64_t minWait = INT64_MAX;
-                int32_t k = 0;
-                for (const auto& bid : proj->assigned_builder_ids) {
-                    const Builder* b = state.findBuilder(bid);
-                    if (!b) continue;
+            int32_t k = 0;
+            for (const auto& bid : proj->assigned_builder_ids) {
+                if (const Builder* b = state.findBuilder(bid)) {
                     if (b->dispatch_wait_ms <= 0) {
                         ++k;
-                    } else if (b->dispatch_wait_ms < minWait) {
-                        minWait = b->dispatch_wait_ms;
                     }
                 }
-
-                int64_t subMs = remMs;
-                if (minWait < subMs) {
-                    subMs = minWait;
-                }
-
-                int64_t usedMs = subMs;
-                if (k > 0) {
-                    const auto& speedTable = config.tables().builder_speed_bp;
-                    const size_t idx = static_cast<size_t>(std::min<int32_t>(k, static_cast<int32_t>(speedTable.size())) - 1);
-                    const int64_t speedBp = speedTable[idx];
-                    const int64_t acc = subMs * speedBp + proj->work_carry;
-                    const int64_t workDone = acc / 10000;
-                    if (workDone >= proj->work_remaining_ms) {
-                        const int64_t needed = proj->work_remaining_ms * 10000 - proj->work_carry;
-                        usedMs = std::max<int64_t>(0, ceil_div(needed, speedBp));
-                        const int64_t exactAcc = usedMs * speedBp + proj->work_carry;
-                        proj->work_remaining_ms -= exactAcc / 10000;
-                        proj->work_carry = exactAcc % 10000;
-                    } else {
-                        proj->work_remaining_ms -= workDone;
-                        proj->work_carry = acc % 10000;
-                    }
-                }
-
+            }
+            if (stepMs > 0 && k > 0 && !speedTable.empty() && proj->work_remaining_ms > 0) {
+                const size_t idx = static_cast<size_t>(std::min<int32_t>(k, static_cast<int32_t>(speedTable.size())) - 1);
+                const int64_t speedBp = speedTable[idx];
+                const int64_t acc = stepMs * speedBp + proj->work_carry;
+                const int64_t workDone = acc / 10000;
+                proj->work_remaining_ms -= workDone;
+                proj->work_carry = acc % 10000;
+            }
+            if (stepMs > 0) {
                 for (const auto& bid : proj->assigned_builder_ids) {
                     if (Builder* b = state.findBuilder(bid)) {
                         if (b->dispatch_wait_ms > 0) {
-                            b->dispatch_wait_ms = std::max<int64_t>(0, b->dispatch_wait_ms - usedMs);
+                            b->dispatch_wait_ms = std::max<int64_t>(0, b->dispatch_wait_ms - stepMs);
                         }
                     }
                 }
-                remMs -= usedMs;
                 syncProjectDispatchWait(*proj, state);
-
-                if (proj->work_remaining_ms <= 0) {
-                    break;
-                }
             }
-
             if (proj->work_remaining_ms <= 0) {
-                completed.push_back({*proj, remMs});
+                completed.push_back(*proj);
             }
         }
 
-        if (completed.empty()) {
-            break;
+        if (!completed.empty()) {
+            for (const auto& doneProj : completed) {
+                const std::string& pid = doneProj.project_id;
+                state.active_projects.erase(
+                    std::remove_if(state.active_projects.begin(), state.active_projects.end(),
+                                   [&](const ActiveProject& p) { return p.project_id == pid; }),
+                    state.active_projects.end());
+                completeProject(state, config, doneProj, events);
+            }
+            dispatch(state, config);
         }
 
-        // Complete in ascending project_id order and pass remaining sub-interval ms to newly dispatched projects
-        int64_t minLeftoverMs = INT64_MAX;
-        for (const auto& item : completed) {
-            if (item.second < minLeftoverMs) {
-                minLeftoverMs = item.second;
-            }
-            const std::string& pid = item.first.project_id;
-            state.active_projects.erase(
-                std::remove_if(state.active_projects.begin(), state.active_projects.end(),
-                               [&](const ActiveProject& p) { return p.project_id == pid; }),
-                state.active_projects.end());
-            completeProject(state, config, item.first, events);
-        }
-
-        std::set<std::string> beforeIds;
-        for (const auto& p : state.active_projects) {
-            beforeIds.insert(p.project_id);
-        }
-        dispatch(state, config);
-        if (minLeftoverMs > 0 && minLeftoverMs != INT64_MAX) {
-            for (const auto& p : state.active_projects) {
-                if (beforeIds.find(p.project_id) == beforeIds.end()) {
-                    projBudget[p.project_id] = minLeftoverMs;
-                }
-            }
-        }
+        remDtMs -= stepMs;
     }
 
     return events;

@@ -52,20 +52,37 @@ target_include_directories(clashdev_core SYSTEM
 )
 
 if(MSVC)
-    target_compile_options(clashdev_core PRIVATE /W4 /WX /utf-8 /GR-)
+    target_compile_options(clashdev_core PRIVATE /W4 /WX /w14244 /utf-8 /GR-)
 else()
     target_compile_options(clashdev_core PRIVATE -Wall -Wextra -Wconversion -Werror -fno-rtti)
 endif()
 
 if(CLASHDEV_BUILD_TESTS)
-    include(FetchContent)
     set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
-    FetchContent_Declare(
-        googletest
-        URL https://github.com/google/googletest/archive/refs/tags/v1.15.2.zip
-        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    set(CLASHDEV_LOCAL_GTEST_DIR "")
+    foreach(candidate
+        "${CMAKE_CURRENT_SOURCE_DIR}/third_party/googletest"
+        "${CMAKE_CURRENT_SOURCE_DIR}/build/gtest-src/googletest-1.15.2"
+        "${CMAKE_CURRENT_SOURCE_DIR}/build/_deps/googletest-src"
     )
-    FetchContent_MakeAvailable(googletest)
+        if(EXISTS "${candidate}/CMakeLists.txt")
+            set(CLASHDEV_LOCAL_GTEST_DIR "${candidate}")
+            break()
+        endif()
+    endforeach()
+
+    if(CLASHDEV_LOCAL_GTEST_DIR)
+        message(STATUS "Using local GoogleTest from ${CLASHDEV_LOCAL_GTEST_DIR}")
+        add_subdirectory("${CLASHDEV_LOCAL_GTEST_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/googletest-build" EXCLUDE_FROM_ALL)
+    else()
+        include(FetchContent)
+        FetchContent_Declare(
+            googletest
+            URL https://github.com/google/googletest/archive/refs/tags/v1.15.2.zip
+            DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+        )
+        FetchContent_MakeAvailable(googletest)
+    endif()
 
     enable_testing()
 
@@ -88,7 +105,7 @@ if(CLASHDEV_BUILD_TESTS)
         CLASHDEV_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../app/src/main/assets"
     )
     if(MSVC)
-        target_compile_options(clashdev_tests PRIVATE /W4 /WX /utf-8)
+        target_compile_options(clashdev_tests PRIVATE /W4 /WX /w14244 /utf-8)
     else()
         target_compile_options(clashdev_tests PRIVATE -Wall -Wextra -Wconversion -Werror)
     endif()

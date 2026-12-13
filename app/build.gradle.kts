@@ -16,6 +16,7 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "1.0.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         val otaPublicKeyB64 = (project.findProperty("OTA_PUBLIC_KEY_B64") as String?)
             ?: "Tj0rS+VWKDKz83Zp97ZkdGCFY2PO49iuEg4wIagBvA8="
@@ -41,6 +42,10 @@ android {
         }
         release {
             isMinifyEnabled = false
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             ndk {
                 //noinspection ChromeOsAbiSupport
                 abiFilters += listOf("arm64-v8a", "armeabi-v7a")
@@ -112,4 +117,11 @@ dependencies {
     testImplementation("org.junit.jupiter:junit-jupiter-api:5.14.5")
     testRuntimeOnly("org.junit.jupiter:junit-jupiter-engine:5.14.5")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.14.5")
+
+    androidTestImplementation(platform("androidx.compose:compose-bom:2026.08.00"))
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    debugImplementation(platform("androidx.compose:compose-bom:2026.08.00"))
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

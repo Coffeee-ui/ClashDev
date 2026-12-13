@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- UnusedResources: Phase C-F SPEC §30.3 strings are pre-populated for upcoming slices. -->
-<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="UnusedResources,PluralsCandidate">
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="PluralsCandidate">
     <string name="app_name">ClashDev</string>
 
     <!-- Closed error codes (SPEC §28.2, §30.3) -->
@@ -73,7 +73,6 @@
     <string name="btn_rebuild">Rebuild</string>
     <string name="btn_move">Move</string>
     <string name="btn_add_builder">+ Add Builder</string>
-    <string name="btn_remove_builder">Remove</string>
     <string name="btn_move_up">Move Up</string>
     <string name="btn_cancel_active">Cancel (75%)</string>
     <string name="btn_cancel_queued">Cancel (100%)</string>
@@ -86,7 +85,6 @@
     <string name="btn_new_village">New Village</string>
     <string name="btn_found_village">FOUND VILLAGE</string>
     <string name="btn_dice">Randomize</string>
-    <string name="btn_skip_tutorial">Skip Tutorial</string>
 
     <string name="res_wood">Wood</string>
     <string name="res_stone">Stone</string>
@@ -124,7 +122,6 @@
     <string name="placement_wall_line_hint">Tap or drag tiles to add wall line (%1$d selected)</string>
     <string name="placement_building_hint">Tap map to position %1$s</string>
     <string name="move_building_hint">Tap valid map tile to move %1$s</string>
-    <string name="phase_later_notice">Available in upcoming battle &amp; LAN phases</string>
     <string name="press_back_again_to_exit">Press back again to exit</string>
     <string name="save_corrupt_desc">Your main save could not be verified. You can restore the backup or start a new village.</string>
 
@@ -179,7 +176,6 @@
     <string name="result_loot_gained">Raid Chest Gained</string>
     <string name="result_plunder_lost">Resources Plundered</string>
     <string name="result_troop_xp">Unit XP &amp; Recovery</string>
-    <string name="unit_xp_gain_fmt">+%1$d XP</string>
     <string name="unit_leveled_up_fmt">Lv.%1$d -> Lv.%2$d!</string>
     <string name="unit_ko_reviving">KO (Reviving)</string>
     <string name="unit_survived">Survived</string>
@@ -267,6 +263,27 @@
     <string name="ota_bundle_ready_fmt">Data patch %1$d ready on next restart.</string>
     <string name="ota_check_failed">Update server unreachable.</string>
 
+    <!-- Phase G Settings, Identity, Reset, About & Audits -->
+    <string name="settings_identity_header">VILLAGE IDENTITY</string>
+    <string name="btn_save_identity">Save Identity</string>
+    <string name="identity_saved">Identity updated</string>
+    <string name="settings_reset_village">Reset Village</string>
+    <string name="settings_about">About</string>
+    <string name="reset_step1_title">Reset Village?</string>
+    <string name="reset_step1_desc">This will permanently erase your village save and backup on this device.</string>
+    <string name="reset_step2_title">Confirm Final Reset</string>
+    <string name="reset_step2_desc">All buildings, troops, campaign stars, and LAN logs will be deleted and cannot be recovered.</string>
+    <string name="btn_confirm_reset">Delete Everything</string>
+    <string name="about_title">About ClashDev</string>
+    <string name="about_version_fmt">App Version: %1$s (%2$d)</string>
+    <string name="about_patch_fmt">Data Patch Version: %1$d</string>
+    <string name="about_engine_fmt">Engine Version: v%1$d</string>
+    <string name="about_licenses_header">OPEN-SOURCE LICENSES</string>
+    <string name="about_licenses_body">nlohmann/json (MIT License)\nGoogle Tink (Apache License 2.0)\nJetpack Compose &amp; AndroidX (Apache License 2.0)\nGoogleTest (BSD-3-Clause License)</string>
+    <string name="percent_fmt">%1$d%%</string>
+    <string name="btn_minus">-</string>
+    <string name="btn_plus">+</string>
+
     <string name="crest_shield_01">Shield</string>
     <string name="crest_axe_01">Axe</string>
     <string name="crest_crown_01">Crown</string>
@@ -305,11 +322,11 @@
     <string name="name_mortar">Mortar</string>
     <string name="desc_mortar">Long-range splash artillery with an inner blind spot.</string>
     <string name="name_hut">Raider Hut</string>
-    <string name="desc_hut">Enemy camp structure.</string>
+    <string name="desc_hut" tools:ignore="UnusedResources">Enemy camp structure.</string>
     <string name="name_command_tent">Command Tent</string>
-    <string name="desc_command_tent">Primary command structure in campaign outposts.</string>
+    <string name="desc_command_tent" tools:ignore="UnusedResources">Primary command structure in campaign outposts.</string>
     <string name="name_fortress_tent">Fortress Tent</string>
-    <string name="desc_fortress_tent">Fortified command structure in boss campaign stages.</string>
+    <string name="desc_fortress_tent" tools:ignore="UnusedResources">Fortified command structure in boss campaign stages.</string>
 
     <!-- Unit names & descriptions (SPEC §30.3) -->
     <string name="name_hero">Hero Commander</string>
@@ -333,61 +350,61 @@
 
     <!-- Monster names & descriptions -->
     <string name="name_goblin_raider">Goblin Raider</string>
-    <string name="desc_goblin_raider">Fast swarm raider targeting resources and troops.</string>
+    <string name="desc_goblin_raider" tools:ignore="UnusedResources">Fast swarm raider targeting resources and troops.</string>
     <string name="name_goblin_slinger">Goblin Slinger</string>
-    <string name="desc_goblin_slinger">Ranged swarm attacker.</string>
+    <string name="desc_goblin_slinger" tools:ignore="UnusedResources">Ranged swarm attacker.</string>
     <string name="name_dire_wolf">Dire Wolf</string>
-    <string name="desc_dire_wolf">Swift beast flanking ranged defenders.</string>
+    <string name="desc_dire_wolf" tools:ignore="UnusedResources">Swift beast flanking ranged defenders.</string>
     <string name="name_orc_brute">Orc Brute</string>
-    <string name="desc_orc_brute">Heavily armored frontline tank.</string>
+    <string name="desc_orc_brute" tools:ignore="UnusedResources">Heavily armored frontline tank.</string>
     <string name="name_siege_troll">Siege Troll</string>
-    <string name="desc_siege_troll">Wall-crushing boss with cleave and enrage.</string>
+    <string name="desc_siege_troll" tools:ignore="UnusedResources">Wall-crushing boss with cleave and enrage.</string>
     <string name="name_armored_siege_troll">Armored Siege Troll</string>
-    <string name="desc_armored_siege_troll">Plated siege boss.</string>
+    <string name="desc_armored_siege_troll" tools:ignore="UnusedResources">Plated siege boss.</string>
     <string name="name_flame_siege_troll">Flame Siege Troll</string>
-    <string name="desc_flame_siege_troll">Fiery boss inflicting AoE burn.</string>
+    <string name="desc_flame_siege_troll" tools:ignore="UnusedResources">Fiery boss inflicting AoE burn.</string>
     <string name="name_siege_titan">Siege Titan</string>
-    <string name="desc_siege_titan">Overlord boss with periodic ground slam.</string>
+    <string name="desc_siege_titan" tools:ignore="UnusedResources">Overlord boss with periodic ground slam.</string>
 
     <!-- Campaign levels 1-20 -->
     <string name="name_level_1">Broken Palisade</string>
-    <string name="desc_level_1">Act I Outpost</string>
+    <string name="desc_level_1" tools:ignore="UnusedResources">Act I Outpost</string>
     <string name="name_level_2">Forest Ambush</string>
-    <string name="desc_level_2">Act I Outpost</string>
+    <string name="desc_level_2" tools:ignore="UnusedResources">Act I Outpost</string>
     <string name="name_level_3">Stone Quarry Camp</string>
-    <string name="desc_level_3">Act I Outpost</string>
+    <string name="desc_level_3" tools:ignore="UnusedResources">Act I Outpost</string>
     <string name="name_level_4">Wolf Den Hollow</string>
-    <string name="desc_level_4">Act I Outpost</string>
+    <string name="desc_level_4" tools:ignore="UnusedResources">Act I Outpost</string>
     <string name="name_level_5">BOSS: Skullcrusher\'s Gate</string>
-    <string name="desc_level_5">Act I Boss</string>
+    <string name="desc_level_5" tools:ignore="UnusedResources">Act I Boss</string>
     <string name="name_level_6">Gunpowder Ridge</string>
-    <string name="desc_level_6">Act II Foothills</string>
+    <string name="desc_level_6" tools:ignore="UnusedResources">Act II Foothills</string>
     <string name="name_level_7">Brute Barricade</string>
-    <string name="desc_level_7">Act II Foothills</string>
+    <string name="desc_level_7" tools:ignore="UnusedResources">Act II Foothills</string>
     <string name="name_level_8">Twin Cannon Pass</string>
-    <string name="desc_level_8">Act II Foothills</string>
+    <string name="desc_level_8" tools:ignore="UnusedResources">Act II Foothills</string>
     <string name="name_level_9">Slinger\'s Perch</string>
-    <string name="desc_level_9">Act II Foothills</string>
+    <string name="desc_level_9" tools:ignore="UnusedResources">Act II Foothills</string>
     <string name="name_level_10">BOSS: Ironjaw\'s Bastion</string>
-    <string name="desc_level_10">Act II Boss</string>
+    <string name="desc_level_10" tools:ignore="UnusedResources">Act II Boss</string>
     <string name="name_level_11">Crater Valley</string>
-    <string name="desc_level_11">Act III Badlands</string>
+    <string name="desc_level_11" tools:ignore="UnusedResources">Act III Badlands</string>
     <string name="name_level_12">Crossfire Canyon</string>
-    <string name="desc_level_12">Act III Badlands</string>
+    <string name="desc_level_12" tools:ignore="UnusedResources">Act III Badlands</string>
     <string name="name_level_13">Warg Pack Stronghold</string>
-    <string name="desc_level_13">Act III Badlands</string>
+    <string name="desc_level_13" tools:ignore="UnusedResources">Act III Badlands</string>
     <string name="name_level_14">Artillery Fortress</string>
-    <string name="desc_level_14">Act III Badlands</string>
+    <string name="desc_level_14" tools:ignore="UnusedResources">Act III Badlands</string>
     <string name="name_level_15">BOSS: Magma Chieftain</string>
-    <string name="desc_level_15">Act III Boss</string>
+    <string name="desc_level_15" tools:ignore="UnusedResources">Act III Boss</string>
     <string name="name_level_16">Obsidian Gatehouse</string>
-    <string name="desc_level_16">Act IV Throne</string>
+    <string name="desc_level_16" tools:ignore="UnusedResources">Act IV Throne</string>
     <string name="name_level_17">The Gauntlet</string>
-    <string name="desc_level_17">Act IV Throne</string>
+    <string name="desc_level_17" tools:ignore="UnusedResources">Act IV Throne</string>
     <string name="name_level_18">Dreadspire Keep</string>
-    <string name="desc_level_18">Act IV Throne</string>
+    <string name="desc_level_18" tools:ignore="UnusedResources">Act IV Throne</string>
     <string name="name_level_19">Royal Guard Sanctum</string>
-    <string name="desc_level_19">Act IV Throne</string>
+    <string name="desc_level_19" tools:ignore="UnusedResources">Act IV Throne</string>
     <string name="name_level_20">FINAL BOSS: Obsidian Overlord</string>
-    <string name="desc_level_20">Act IV Final Boss</string>
+    <string name="desc_level_20" tools:ignore="UnusedResources">Act IV Final Boss</string>
 </resources>

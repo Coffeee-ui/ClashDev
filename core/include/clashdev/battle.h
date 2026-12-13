@@ -222,6 +222,10 @@ struct BattleProjectile {
     int32_t pre_armor_dmg = 0;
     int32_t armor_pierce_bp = 0;
     int32_t splash_radius_mt = 0;
+    int32_t inner_splash_radius_mt = 1000;
+    int32_t outer_falloff_bp = 5000;
+    int32_t knockback_max_armor_bp = 1500;
+    int32_t knockback_ticks = 6;
     int32_t ticks_remaining = 1;
     bool is_mortar = false;
     bool is_tower = false;

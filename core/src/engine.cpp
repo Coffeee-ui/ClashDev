@@ -8,6 +8,7 @@
 #include <clashdev/offline.h>
 #include <clashdev/save_codec.h>
 #include <clashdev/wave_director.h>
+#include "json_helpers.h"
 
 #include <algorithm>
 #include <cstring>
@@ -314,18 +315,18 @@ Engine::Result Engine::execute(const std::string& cmdJson) {
     }
 
     if (cmd == "PLACE_BUILDING") {
-        if (!j.contains("type") || !j["type"].is_string() ||
-            !j.contains("x") || !j["x"].is_number_integer() ||
-            !j.contains("y") || !j["y"].is_number_integer()) {
+        std::string type;
+        int32_t x = 0;
+        int32_t y = 0;
+        int32_t desired = 1;
+        std::string req;
+        if (!j.contains("type") || !json_util::tryGetString(j["type"], type) ||
+            !j.contains("x") || !json_util::tryGetInt32(j["x"], x) ||
+            !j.contains("y") || !json_util::tryGetInt32(j["y"], y) ||
+            !json_util::readOptInt32(j, "desired_builders", desired, 1) ||
+            !json_util::readOptString(j, "requires_project_id", req, "")) {
             return makeResult(ErrorCode::ERR_BAD_PARAMS);
         }
-        const std::string type = j["type"].get<std::string>();
-        const int32_t x = j["x"].get<int32_t>();
-        const int32_t y = j["y"].get<int32_t>();
-        const int32_t desired = j.value("desired_builders", 1);
-        const std::string req = (j.contains("requires_project_id") && j["requires_project_id"].is_string())
-                                    ? j["requires_project_id"].get<std::string>()
-                                    : "";
         std::string projId;
         const ErrorCode err = BuilderQueue::placeBuilding(state_, config_, type, x, y, desired, req, &projId);
         return makeResult(err, err == ErrorCode::OK ? nlohmann::json{{"project_id", projId}}.dump() : "{}");
@@ -337,42 +338,50 @@ Engine::Result Engine::execute(const std::string& cmdJson) {
         }
         std::vector<std::pair<int32_t, int32_t>> tiles;
         for (const auto& t : j["tiles"]) {
-            if (!t.is_array() || t.size() != 2 || !t[0].is_number_integer() || !t[1].is_number_integer()) {
+            int32_t tx = 0;
+            int32_t ty = 0;
+            if (!t.is_array() || t.size() != 2 ||
+                !json_util::tryGetInt32(t[0], tx) ||
+                !json_util::tryGetInt32(t[1], ty)) {
                 return makeResult(ErrorCode::ERR_BAD_PARAMS);
             }
-            tiles.emplace_back(t[0].get<int32_t>(), t[1].get<int32_t>());
+            tiles.emplace_back(tx, ty);
         }
-        const int32_t desired = j.value("desired_builders", 1);
-        const std::string req = (j.contains("requires_project_id") && j["requires_project_id"].is_string())
-                                    ? j["requires_project_id"].get<std::string>()
-                                    : "";
+        int32_t desired = 1;
+        std::string req;
+        if (!json_util::readOptInt32(j, "desired_builders", desired, 1) ||
+            !json_util::readOptString(j, "requires_project_id", req, "")) {
+            return makeResult(ErrorCode::ERR_BAD_PARAMS);
+        }
         std::string projId;
         const ErrorCode err = BuilderQueue::placeWallLine(state_, config_, tiles, desired, req, &projId);
         return makeResult(err, err == ErrorCode::OK ? nlohmann::json{{"project_id", projId}}.dump() : "{}");
     }
 
     if (cmd == "MOVE_BUILDING") {
-        if (!j.contains("id") || !j["id"].is_string() ||
-            !j.contains("x") || !j["x"].is_number_integer() ||
-            !j.contains("y") || !j["y"].is_number_integer()) {
+        std::string id;
+        int32_t x = 0;
+        int32_t y = 0;
+        if (!j.contains("id") || !json_util::tryGetString(j["id"], id) ||
+            !j.contains("x") || !json_util::tryGetInt32(j["x"], x) ||
+            !j.contains("y") || !json_util::tryGetInt32(j["y"], y)) {
             return makeResult(ErrorCode::ERR_BAD_PARAMS);
         }
-        const ErrorCode err = BuilderQueue::moveBuilding(
-            state_, config_, j["id"].get<std::string>(), j["x"].get<int32_t>(), j["y"].get<int32_t>());
+        const ErrorCode err = BuilderQueue::moveBuilding(state_, config_, id, x, y);
         return makeResult(err);
     }
 
     if (cmd == "UPGRADE_BUILDING") {
-        if (!j.contains("id") || !j["id"].is_string()) {
+        std::string id;
+        int32_t desired = 1;
+        std::string req;
+        if (!j.contains("id") || !json_util::tryGetString(j["id"], id) ||
+            !json_util::readOptInt32(j, "desired_builders", desired, 1) ||
+            !json_util::readOptString(j, "requires_project_id", req, "")) {
             return makeResult(ErrorCode::ERR_BAD_PARAMS);
         }
-        const int32_t desired = j.value("desired_builders", 1);
-        const std::string req = (j.contains("requires_project_id") && j["requires_project_id"].is_string())
-                                    ? j["requires_project_id"].get<std::string>()
-                                    : "";
         std::string projId;
-        const ErrorCode err = BuilderQueue::upgradeBuilding(
-            state_, config_, j["id"].get<std::string>(), desired, req, &projId);
+        const ErrorCode err = BuilderQueue::upgradeBuilding(state_, config_, id, desired, req, &projId);
         return makeResult(err, err == ErrorCode::OK ? nlohmann::json{{"project_id", projId}}.dump() : "{}");
     }
 
@@ -382,44 +391,51 @@ Engine::Result Engine::execute(const std::string& cmdJson) {
         }
         std::vector<std::string> ids;
         for (const auto& el : j["ids"]) {
-            if (!el.is_string()) {
+            std::string s;
+            if (!json_util::tryGetString(el, s)) {
                 return makeResult(ErrorCode::ERR_BAD_PARAMS);
             }
-            ids.push_back(el.get<std::string>());
+            ids.push_back(std::move(s));
         }
-        const int32_t desired = j.value("desired_builders", 1);
-        const std::string req = (j.contains("requires_project_id") && j["requires_project_id"].is_string())
-                                    ? j["requires_project_id"].get<std::string>()
-                                    : "";
+        int32_t desired = 1;
+        std::string req;
+        if (!json_util::readOptInt32(j, "desired_builders", desired, 1) ||
+            !json_util::readOptString(j, "requires_project_id", req, "")) {
+            return makeResult(ErrorCode::ERR_BAD_PARAMS);
+        }
         std::string projId;
         const ErrorCode err = BuilderQueue::upgradeWallBatch(state_, config_, ids, desired, req, &projId);
         return makeResult(err, err == ErrorCode::OK ? nlohmann::json{{"project_id", projId}}.dump() : "{}");
     }
 
     if (cmd == "REBUILD_GOLD_MINE") {
-        const int32_t desired = j.value("desired_builders", 1);
-        const std::string req = (j.contains("requires_project_id") && j["requires_project_id"].is_string())
-                                    ? j["requires_project_id"].get<std::string>()
-                                    : "";
+        int32_t desired = 1;
+        std::string req;
+        if (!json_util::readOptInt32(j, "desired_builders", desired, 1) ||
+            !json_util::readOptString(j, "requires_project_id", req, "")) {
+            return makeResult(ErrorCode::ERR_BAD_PARAMS);
+        }
         std::string projId;
         const ErrorCode err = BuilderQueue::rebuildGoldMine(state_, config_, desired, req, &projId);
         return makeResult(err, err == ErrorCode::OK ? nlohmann::json{{"project_id", projId}}.dump() : "{}");
     }
 
     if (cmd == "CANCEL_PROJECT") {
-        if (!j.contains("project_id") || !j["project_id"].is_string()) {
+        std::string pid;
+        if (!j.contains("project_id") || !json_util::tryGetString(j["project_id"], pid)) {
             return makeResult(ErrorCode::ERR_BAD_PARAMS);
         }
-        return makeResult(BuilderQueue::cancel(state_, config_, j["project_id"].get<std::string>()));
+        return makeResult(BuilderQueue::cancel(state_, config_, pid));
     }
 
     if (cmd == "SET_DESIRED_BUILDERS") {
-        if (!j.contains("project_id") || !j["project_id"].is_string() ||
-            !j.contains("n") || !j["n"].is_number_integer()) {
+        std::string pid;
+        int32_t n = 0;
+        if (!j.contains("project_id") || !json_util::tryGetString(j["project_id"], pid) ||
+            !j.contains("n") || !json_util::tryGetInt32(j["n"], n)) {
             return makeResult(ErrorCode::ERR_BAD_PARAMS);
         }
-        return makeResult(BuilderQueue::setDesiredBuilders(
-            state_, config_, j["project_id"].get<std::string>(), j["n"].get<int32_t>()));
+        return makeResult(BuilderQueue::setDesiredBuilders(state_, config_, pid, n));
     }
 
     if (cmd == "ADD_BUILDER") {
@@ -441,12 +457,13 @@ Engine::Result Engine::execute(const std::string& cmdJson) {
     }
 
     if (cmd == "REORDER_QUEUE") {
-        if (!j.contains("queue_id") || !j["queue_id"].is_string() ||
-            !j.contains("new_index") || !j["new_index"].is_number_integer()) {
+        std::string qid;
+        int32_t newIdx = 0;
+        if (!j.contains("queue_id") || !json_util::tryGetString(j["queue_id"], qid) ||
+            !j.contains("new_index") || !json_util::tryGetInt32(j["new_index"], newIdx)) {
             return makeResult(ErrorCode::ERR_BAD_PARAMS);
         }
-        return makeResult(BuilderQueue::reorderQueue(
-            state_, j["queue_id"].get<std::string>(), j["new_index"].get<int32_t>()));
+        return makeResult(BuilderQueue::reorderQueue(state_, qid, newIdx));
     }
 
     if (cmd == "FINISH_NOW") {
@@ -472,13 +489,14 @@ Engine::Result Engine::execute(const std::string& cmdJson) {
     }
 
     if (cmd == "TRAIN_UNIT") {
-        if (!j.contains("type") || !j["type"].is_string() ||
-            !j.contains("count") || !j["count"].is_number_integer()) {
+        std::string uType;
+        int32_t count = 0;
+        if (!j.contains("type") || !json_util::tryGetString(j["type"], uType) ||
+            !j.contains("count") || !json_util::tryGetInt32(j["count"], count)) {
             return makeResult(ErrorCode::ERR_BAD_PARAMS);
         }
         std::vector<std::string> qIds;
-        const ErrorCode err = Army::train(
-            state_, config_, j["type"].get<std::string>(), j["count"].get<int32_t>(), &qIds);
+        const ErrorCode err = Army::train(state_, config_, uType, count, &qIds);
         return makeResult(err, err == ErrorCode::OK ? nlohmann::json{{"queue_ids", qIds}}.dump() : "{}");
     }
 
@@ -492,11 +510,12 @@ Engine::Result Engine::execute(const std::string& cmdJson) {
     }
 
     if (cmd == "TRAIN_HERO_GOLD") {
-        if (!j.contains("gold") || !j["gold"].is_number_integer()) {
+        int64_t gold = 0;
+        if (!j.contains("gold") || !json_util::tryGetInt64(j["gold"], gold)) {
             return makeResult(ErrorCode::ERR_BAD_PARAMS);
         }
         int32_t ups = 0;
-        const ErrorCode err = Army::trainHeroGold(state_, config_, j["gold"].get<int64_t>(), &ups);
+        const ErrorCode err = Army::trainHeroGold(state_, config_, gold, &ups);
         return makeResult(err, err == ErrorCode::OK ? nlohmann::json{
             {"level", state_.army.hero.level},
             {"xp", state_.army.hero.xp},
@@ -513,13 +532,12 @@ Engine::Result Engine::execute(const std::string& cmdJson) {
     }
 
     if (cmd == "BATTLE_BEGIN_CAMPAIGN") {
-        if (!j.contains("level_id") || !j["level_id"].is_number_integer()) {
+        int32_t levelId = 0;
+        int64_t epochMs = state_.meta.last_saved_epoch_ms;
+        if (!j.contains("level_id") || !json_util::tryGetInt32(j["level_id"], levelId) ||
+            !json_util::readOptInt64(j, "epoch_ms", epochMs, state_.meta.last_saved_epoch_ms)) {
             return makeResult(ErrorCode::ERR_BAD_PARAMS);
         }
-        const int32_t levelId = j["level_id"].get<int32_t>();
-        const int64_t epochMs = j.contains("epoch_ms") && j["epoch_ms"].is_number_integer()
-                                    ? j["epoch_ms"].get<int64_t>()
-                                    : state_.meta.last_saved_epoch_ms;
         return startCampaign(levelId, epochMs);
     }
 
@@ -536,12 +554,15 @@ Engine::Result Engine::execute(const std::string& cmdJson) {
             return makeResult(ErrorCode::ERR_BAD_PARAMS);
         }
         uint64_t seed = 0;
-        if (j["seed"].is_string()) {
-            if (!parseUint64Strict(j["seed"].get<std::string>(), seed)) {
+        std::string seedStr;
+        int64_t sSigned = 0;
+        if (json_util::tryGetString(j["seed"], seedStr)) {
+            if (!parseUint64Strict(seedStr, seed)) {
                 return makeResult(ErrorCode::ERR_BAD_PARAMS);
             }
-        } else if (j["seed"].is_number_unsigned() || j["seed"].is_number_integer()) {
-            const int64_t sSigned = j["seed"].get<int64_t>();
+        } else if (j["seed"].is_number_unsigned()) {
+            seed = j["seed"].get<uint64_t>();
+        } else if (json_util::tryGetInt64(j["seed"], sSigned)) {
             if (sSigned < 0) {
                 return makeResult(ErrorCode::ERR_BAD_PARAMS);
             }
@@ -549,13 +570,12 @@ Engine::Result Engine::execute(const std::string& cmdJson) {
         } else {
             return makeResult(ErrorCode::ERR_BAD_PARAMS);
         }
-        const int64_t epochMs = j.contains("epoch_ms") && j["epoch_ms"].is_number_integer()
-                                    ? j["epoch_ms"].get<int64_t>()
-                                    : state_.meta.last_saved_epoch_ms;
-        const std::string explicitBattleId =
-            (j.contains("battle_id") && j["battle_id"].is_string())
-                ? j["battle_id"].get<std::string>()
-                : "";
+        int64_t epochMs = state_.meta.last_saved_epoch_ms;
+        std::string explicitBattleId;
+        if (!json_util::readOptInt64(j, "epoch_ms", epochMs, state_.meta.last_saved_epoch_ms) ||
+            !json_util::readOptString(j, "battle_id", explicitBattleId, "")) {
+            return makeResult(ErrorCode::ERR_BAD_PARAMS);
+        }
         return startLanAttack(snapJson, seed, epochMs, explicitBattleId);
     }
 
@@ -563,14 +583,14 @@ Engine::Result Engine::execute(const std::string& cmdJson) {
         if (!battle_ || battle_->isEnded() || battle_->setup().mode == BattleMode::Raid) {
             return makeResult(ErrorCode::ERR_WRONG_STATE);
         }
-        if (!j.contains("unit_id") || !j["unit_id"].is_string() ||
-            !j.contains("x_mt") || !j["x_mt"].is_number_integer() ||
-            !j.contains("y_mt") || !j["y_mt"].is_number_integer()) {
+        std::string unitId;
+        int32_t xMt = 0;
+        int32_t yMt = 0;
+        if (!j.contains("unit_id") || !json_util::tryGetString(j["unit_id"], unitId) ||
+            !j.contains("x_mt") || !json_util::tryGetInt32(j["x_mt"], xMt) ||
+            !j.contains("y_mt") || !json_util::tryGetInt32(j["y_mt"], yMt)) {
             return makeResult(ErrorCode::ERR_BAD_PARAMS);
         }
-        const std::string unitId = j["unit_id"].get<std::string>();
-        const int32_t xMt = j["x_mt"].get<int32_t>();
-        const int32_t yMt = j["y_mt"].get<int32_t>();
         const int32_t mapW = config_.constants().map_w;
         const int32_t mapH = config_.constants().map_h;
         if (xMt < 0 || yMt < 0 || xMt >= mapW * 1000 || yMt >= mapH * 1000) {
@@ -704,13 +724,18 @@ Engine::Result Engine::execute(const std::string& cmdJson) {
     }
 
     if (cmd == "TUTORIAL_ADVANCE") {
-        if (!j.contains("step") || !j["step"].is_number_integer()) {
+        int32_t step = 0;
+        if (!j.contains("step") || !json_util::tryGetInt32(j["step"], step)) {
             return makeResult(ErrorCode::ERR_BAD_PARAMS);
         }
-        state_.tutorial.step = j["step"].get<int32_t>();
-        if (j.contains("completed") && j["completed"].is_boolean()) {
-            state_.tutorial.completed = j["completed"].get<bool>();
+        bool completed = state_.tutorial.completed;
+        if (j.contains("completed") && !j["completed"].is_null()) {
+            if (!json_util::tryGetBool(j["completed"], completed)) {
+                return makeResult(ErrorCode::ERR_BAD_PARAMS);
+            }
         }
+        state_.tutorial.step = step;
+        state_.tutorial.completed = completed;
         return makeResult(ErrorCode::OK);
     }
 
@@ -747,7 +772,9 @@ Engine::Result Engine::cmdNewGame(const std::string& cmdJson) {
     st.meta.chief_name = chiefName;
     st.meta.village_name = villageName;
     st.meta.crest_id = crestId;
-    st.meta.lan_enabled = j.value("lan_enabled", false);
+    if (!json_util::readOptBool(j, "lan_enabled", st.meta.lan_enabled, false)) {
+        return makeResult(ErrorCode::ERR_BAD_PARAMS);
+    }
 
     st.rng.next_entity_id = 1;
     st.rng.state = hash64(fnv1a64(st.meta.player_id));
@@ -932,32 +959,32 @@ Engine::Result Engine::cmdSetSetting(const std::string& key, const std::string& 
         return makeResult(ErrorCode::ERR_BAD_PARAMS);
     }
     if (key == "sfx_volume") {
-        if (!val.is_number_integer()) return makeResult(ErrorCode::ERR_BAD_PARAMS);
-        const int32_t v = val.get<int32_t>();
-        if (v < 0 || v > 100) return makeResult(ErrorCode::ERR_BAD_PARAMS);
+        int32_t v = 0;
+        if (!json_util::tryGetInt32(val, v) || v < 0 || v > 100) return makeResult(ErrorCode::ERR_BAD_PARAMS);
         state_.settings.sfx_volume = v;
         return makeResult(ErrorCode::OK);
     }
     if (key == "music_volume") {
-        if (!val.is_number_integer()) return makeResult(ErrorCode::ERR_BAD_PARAMS);
-        const int32_t v = val.get<int32_t>();
-        if (v < 0 || v > 100) return makeResult(ErrorCode::ERR_BAD_PARAMS);
+        int32_t v = 0;
+        if (!json_util::tryGetInt32(val, v) || v < 0 || v > 100) return makeResult(ErrorCode::ERR_BAD_PARAMS);
         state_.settings.music_volume = v;
         return makeResult(ErrorCode::OK);
     }
     if (key == "haptics") {
-        if (!val.is_boolean()) return makeResult(ErrorCode::ERR_BAD_PARAMS);
-        state_.settings.haptics = val.get<bool>();
+        bool v = false;
+        if (!json_util::tryGetBool(val, v)) return makeResult(ErrorCode::ERR_BAD_PARAMS);
+        state_.settings.haptics = v;
         return makeResult(ErrorCode::OK);
     }
     if (key == "colorblind") {
-        if (!val.is_boolean()) return makeResult(ErrorCode::ERR_BAD_PARAMS);
-        state_.settings.colorblind = val.get<bool>();
+        bool v = false;
+        if (!json_util::tryGetBool(val, v)) return makeResult(ErrorCode::ERR_BAD_PARAMS);
+        state_.settings.colorblind = v;
         return makeResult(ErrorCode::OK);
     }
     if (key == "text_scale") {
-        if (!val.is_number_integer()) return makeResult(ErrorCode::ERR_BAD_PARAMS);
-        const int32_t v = val.get<int32_t>();
+        int32_t v = 0;
+        if (!json_util::tryGetInt32(val, v)) return makeResult(ErrorCode::ERR_BAD_PARAMS);
         if (v != 100 && v != 115 && v != 130) return makeResult(ErrorCode::ERR_BAD_PARAMS);
         state_.settings.text_scale = v;
         return makeResult(ErrorCode::OK);
@@ -970,6 +997,35 @@ Engine::Result Engine::cmdSetSetting(const std::string& key, const std::string& 
     if (key == "auto_update_check") {
         if (!val.is_boolean()) return makeResult(ErrorCode::ERR_BAD_PARAMS);
         state_.settings.auto_update_check = val.get<bool>();
+        return makeResult(ErrorCode::OK);
+    }
+    if (key == "chief_name") {
+        if (!val.is_string()) return makeResult(ErrorCode::ERR_BAD_PARAMS);
+        std::string s = val.get<std::string>();
+        const size_t first = s.find_first_not_of(" \t\r\n");
+        const size_t last = s.find_last_not_of(" \t\r\n");
+        const std::string trimmed =
+            (first == std::string::npos) ? "" : s.substr(first, last - first + 1);
+        if (trimmed.size() < 3 || trimmed.size() > 16) return makeResult(ErrorCode::ERR_BAD_PARAMS);
+        state_.meta.chief_name = trimmed;
+        return makeResult(ErrorCode::OK);
+    }
+    if (key == "village_name") {
+        if (!val.is_string()) return makeResult(ErrorCode::ERR_BAD_PARAMS);
+        std::string s = val.get<std::string>();
+        const size_t first = s.find_first_not_of(" \t\r\n");
+        const size_t last = s.find_last_not_of(" \t\r\n");
+        const std::string trimmed =
+            (first == std::string::npos) ? "" : s.substr(first, last - first + 1);
+        if (trimmed.size() < 3 || trimmed.size() > 20) return makeResult(ErrorCode::ERR_BAD_PARAMS);
+        state_.meta.village_name = trimmed;
+        return makeResult(ErrorCode::OK);
+    }
+    if (key == "crest_id") {
+        if (!val.is_string()) return makeResult(ErrorCode::ERR_BAD_PARAMS);
+        const std::string crest = val.get<std::string>();
+        if (!config_.hasCrest(crest)) return makeResult(ErrorCode::ERR_BAD_PARAMS);
+        state_.meta.crest_id = crest;
         return makeResult(ErrorCode::OK);
     }
     return makeResult(ErrorCode::ERR_BAD_PARAMS);
@@ -1543,18 +1599,21 @@ std::string Engine::query(const std::string& name, const std::string& argsJson) 
 
         nlohmann::json out = {{"items", items}};
         const nlohmann::json args = nlohmann::json::parse(argsJson, nullptr, false);
-        if (args.is_object() && args.contains("check_type") && args["check_type"].is_string() &&
-            args.contains("x") && args["x"].is_number_integer() &&
-            args.contains("y") && args["y"].is_number_integer()) {
-            const std::string checkType = args["check_type"].get<std::string>();
-            const int32_t x = args["x"].get<int32_t>();
-            const int32_t y = args["y"].get<int32_t>();
-            const std::string ignoreId = args.value("ignore_id", "");
-            const ErrorCode valErr = BuilderQueue::validatePlacement(state_, config_, checkType, x, y, ignoreId);
-            out["placement_check"] = {
-                {"valid", valErr == ErrorCode::OK},
-                {"code", errorCodeToString(valErr)}
-            };
+        if (args.is_object() && args.contains("check_type") && args.contains("x") && args.contains("y")) {
+            std::string checkType;
+            int32_t x = 0;
+            int32_t y = 0;
+            std::string ignoreId;
+            if (json_util::tryGetString(args["check_type"], checkType) &&
+                json_util::tryGetInt32(args["x"], x) &&
+                json_util::tryGetInt32(args["y"], y) &&
+                json_util::readOptString(args, "ignore_id", ignoreId, "")) {
+                const ErrorCode valErr = BuilderQueue::validatePlacement(state_, config_, checkType, x, y, ignoreId);
+                out["placement_check"] = {
+                    {"valid", valErr == ErrorCode::OK},
+                    {"code", errorCodeToString(valErr)}
+                };
+            }
         }
         return out.dump();
     }
@@ -1563,12 +1622,14 @@ std::string Engine::query(const std::string& name, const std::string& argsJson) 
         const nlohmann::json args = nlohmann::json::parse(argsJson, nullptr, false);
         const Building* target = nullptr;
         if (args.is_object()) {
-            if (args.contains("id") && args["id"].is_string()) {
-                target = state_.findBuilding(args["id"].get<std::string>());
-            } else if (args.contains("x") && args["x"].is_number_integer() &&
-                       args.contains("y") && args["y"].is_number_integer()) {
-                const int32_t tx = args["x"].get<int32_t>();
-                const int32_t ty = args["y"].get<int32_t>();
+            std::string bid;
+            int32_t tx = 0;
+            int32_t ty = 0;
+            if (args.contains("id") && json_util::tryGetString(args["id"], bid)) {
+                target = state_.findBuilding(bid);
+            } else if (args.contains("x") && args.contains("y") &&
+                       json_util::tryGetInt32(args["x"], tx) &&
+                       json_util::tryGetInt32(args["y"], ty)) {
                 for (const auto& b : state_.buildings) {
                     const BuildingDef* def = config_.findBuilding(b.type);
                     const int32_t w = def ? def->width : 1;
@@ -2305,20 +2366,22 @@ Engine::Result Engine::startLanAttack(const std::string& snapshotJson,
 
 Engine::Result Engine::cmdLanResultApplied(const std::string& cmdJson) {
     const nlohmann::json j = nlohmann::json::parse(cmdJson, nullptr, false);
+    bool accepted = false;
+    std::string battleId;
+    std::string role;
     if (!j.is_object() ||
-        !j.contains("accepted") || !j["accepted"].is_boolean() ||
-        !j.contains("battle_id") || !j["battle_id"].is_string()) {
+        !j.contains("accepted") || !json_util::tryGetBool(j["accepted"], accepted) ||
+        !j.contains("battle_id") || !json_util::tryGetString(j["battle_id"], battleId) ||
+        !json_util::readOptString(j, "role", role, "attacker")) {
         return makeResult(ErrorCode::ERR_BAD_PARAMS);
     }
-    const bool accepted = j["accepted"].get<bool>();
-    const std::string battleId = j["battle_id"].get<std::string>();
-    const std::string role = (j.contains("role") && j["role"].is_string())
-                                 ? j["role"].get<std::string>()
-                                 : "attacker";
 
     if (role == "defender") {
-        if (accepted && j.contains("shield_until_epoch_ms") && j["shield_until_epoch_ms"].is_number_integer()) {
-            const int64_t shieldUntil = j["shield_until_epoch_ms"].get<int64_t>();
+        if (accepted && j.contains("shield_until_epoch_ms") && !j["shield_until_epoch_ms"].is_null()) {
+            int64_t shieldUntil = 0;
+            if (!json_util::tryGetInt64(j["shield_until_epoch_ms"], shieldUntil)) {
+                return makeResult(ErrorCode::ERR_BAD_PARAMS);
+            }
             if (shieldUntil > state_.lan.shield_until_epoch_ms) {
                 state_.lan.shield_until_epoch_ms = shieldUntil;
             }
@@ -2329,12 +2392,12 @@ Engine::Result Engine::cmdLanResultApplied(const std::string& cmdJson) {
         }.dump());
     }
 
-    std::string defenderId = (j.contains("defender_id") && j["defender_id"].is_string())
-                                 ? j["defender_id"].get<std::string>()
-                                 : "";
-    int32_t stars = (j.contains("stars") && j["stars"].is_number_integer())
-                        ? j["stars"].get<int32_t>()
-                        : -1;
+    std::string defenderId;
+    int32_t stars = -1;
+    if (!json_util::readOptString(j, "defender_id", defenderId, "") ||
+        !json_util::readOptInt32(j, "stars", stars, -1)) {
+        return makeResult(ErrorCode::ERR_BAD_PARAMS);
+    }
     if (battle_ && battle_->setup().mode == BattleMode::LanAttack && battle_->setup().battle_id == battleId) {
         if (defenderId.empty()) defenderId = battle_->setup().defender_player_id;
         if (stars < 0) stars = battle_->stars();
@@ -2433,22 +2496,31 @@ bool Engine::verifyLanResult(const std::string& snapshotJson, const std::string&
     }
 
     uint64_t seed = 0;
-    if (rj["seed"].is_string()) {
-        if (!parseUint64Strict(rj["seed"].get<std::string>(), seed)) {
+    std::string seedStr;
+    int64_t seedSigned = 0;
+    if (json_util::tryGetString(rj["seed"], seedStr)) {
+        if (!parseUint64Strict(seedStr, seed)) {
             return false;
         }
-    } else if (rj["seed"].is_number_unsigned() || rj["seed"].is_number_integer()) {
-        const int64_t s = rj["seed"].get<int64_t>();
-        if (s < 0) return false;
-        seed = static_cast<uint64_t>(s);
+    } else if (rj["seed"].is_number_unsigned()) {
+        seed = rj["seed"].get<uint64_t>();
+    } else if (json_util::tryGetInt64(rj["seed"], seedSigned)) {
+        if (seedSigned < 0) return false;
+        seed = static_cast<uint64_t>(seedSigned);
     } else {
         return false;
     }
 
-    const int32_t endTick = rj["end_tick"].get<int32_t>();
-    const int32_t claimedStars = rj["stars"].get<int32_t>();
-    const int32_t claimedDestr = rj["destruction_pct"].get<int32_t>();
-    const std::string claimedHash = rj["result_hash"].get<std::string>();
+    int32_t endTick = 0;
+    int32_t claimedStars = 0;
+    int32_t claimedDestr = 0;
+    std::string claimedHash;
+    if (!json_util::tryGetInt32(rj["end_tick"], endTick) ||
+        !json_util::tryGetInt32(rj["stars"], claimedStars) ||
+        !json_util::tryGetInt32(rj["destruction_pct"], claimedDestr) ||
+        !json_util::tryGetString(rj["result_hash"], claimedHash)) {
+        return false;
+    }
     const int32_t maxTicks = config_.constants().battle_duration_sec * config_.constants().tick_hz + 100;
     if (endTick < 0 || endTick > maxTicks ||
         claimedStars < 0 || claimedStars > 3 ||
@@ -2473,19 +2545,19 @@ bool Engine::verifyLanResult(const std::string& snapshotJson, const std::string&
     int32_t heroCount = 0;
 
     for (const auto& d : depsJson) {
+        int32_t tick = 0;
+        int32_t typeId = 0;
+        int32_t level = 0;
+        int32_t xMt = 0;
+        int32_t yMt = 0;
         if (!d.is_object() ||
-            !d.contains("tick") || !d["tick"].is_number_integer() ||
-            !d.contains("type_id") || !d["type_id"].is_number_integer() ||
-            !d.contains("level") || !d["level"].is_number_integer() ||
-            !d.contains("x_mt") || !d["x_mt"].is_number_integer() ||
-            !d.contains("y_mt") || !d["y_mt"].is_number_integer()) {
+            !d.contains("tick") || !json_util::tryGetInt32(d["tick"], tick) ||
+            !d.contains("type_id") || !json_util::tryGetInt32(d["type_id"], typeId) ||
+            !d.contains("level") || !json_util::tryGetInt32(d["level"], level) ||
+            !d.contains("x_mt") || !json_util::tryGetInt32(d["x_mt"], xMt) ||
+            !d.contains("y_mt") || !json_util::tryGetInt32(d["y_mt"], yMt)) {
             return false;
         }
-        const int32_t tick = d["tick"].get<int32_t>();
-        const int32_t typeId = d["type_id"].get<int32_t>();
-        const int32_t level = d["level"].get<int32_t>();
-        const int32_t xMt = d["x_mt"].get<int32_t>();
-        const int32_t yMt = d["y_mt"].get<int32_t>();
         if (tick < 0 || tick > endTick || level < 1 || level > maxUnitLvAllowed) {
             return false;
         }
@@ -2514,10 +2586,10 @@ bool Engine::verifyLanResult(const std::string& snapshotJson, const std::string&
     }
 
     for (const auto& rt : ralliesJson) {
-        if (!rt.is_number_integer()) {
+        int32_t tick = 0;
+        if (!json_util::tryGetInt32(rt, tick)) {
             return false;
         }
-        const int32_t tick = rt.get<int32_t>();
         if (tick < 0 || tick > endTick) {
             return false;
         }
@@ -2722,8 +2794,12 @@ void Engine::fillRender(RenderBuffer& buf, const std::string& selectedBuildingId
     for (size_t i = 0; i < state_.builders.size() && count < maxRecords; ++i) {
         const Builder& builder = state_.builders[i];
         const uint16_t typeId = (builder.type == "chief") ? 101u : 102u;
-        int32_t xMt = 18000;
-        int32_t yMt = 18000;
+        int32_t xMt = config_.constants().map_w * 500;
+        int32_t yMt = config_.constants().map_h * 500;
+        if (townHall) {
+            xMt = townHall->grid_x * 1000 + 1800;
+            yMt = townHall->grid_y * 1000 + 4200;
+        }
         uint8_t anim = 0u;
 
         if (!builder.assigned_project_id.empty()) {
@@ -2773,8 +2849,15 @@ void Engine::fillRender(RenderBuffer& buf, const std::string& selectedBuildingId
         if (w.type == "fisherman") typeId = 104u;
         else if (w.type == "gold_miner") typeId = 105u;
 
-        int32_t xMt = 12000;
-        int32_t yMt = 22000;
+        int32_t xMt = config_.constants().map_w * 500;
+        int32_t yMt = config_.constants().map_h * 500;
+        if (townHall) {
+            const BuildingDef* thDef = config_.findBuilding(townHall->type);
+            const int32_t tw = thDef ? thDef->width : 4;
+            const int32_t th = thDef ? thDef->height : 4;
+            xMt = townHall->grid_x * 1000 + tw * 500 + static_cast<int32_t>((i % 3u) * 400u) - 400;
+            yMt = townHall->grid_y * 1000 + th * 1000 + 300;
+        }
         uint8_t anim = 0u;
         if (!w.assigned_building_id.empty()) {
             if (const Building* b = state_.findBuilding(w.assigned_building_id)) {

@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.net.Socket
 
 data class LanVisitUiState(
@@ -55,9 +56,19 @@ class LanService(
         clock = clock,
         networkConfigProvider = { engineHost.lanConfig.value },
         identityProvider = { currentIdentity(engineHost.lanMeta.value) },
-        buildSnapshotGzip = { runBlocking { engineHost.buildSnapshotBytes() } },
+        buildSnapshotGzip = {
+            runBlocking {
+                val timeoutMs = engineHost.lanConfig.value.connectTimeoutMs.toLong().coerceAtLeast(1_000L)
+                withTimeoutOrNull(timeoutMs) { engineHost.buildSnapshotBytes() } ?: ByteArray(0)
+            }
+        },
         verifyLanResult = { snapJson, resultJson ->
-            runBlocking { engineHost.verifyIncomingLanResult(snapJson, resultJson) }
+            runBlocking {
+                val timeoutMs = engineHost.lanConfig.value.connectTimeoutMs.toLong().coerceAtLeast(1_000L)
+                withTimeoutOrNull(timeoutMs) {
+                    engineHost.verifyIncomingLanResult(snapJson, resultJson)
+                } ?: false
+            }
         },
         onApplyDefenderShield = { battleId, shieldUntilEpochMs ->
             scope.launch {

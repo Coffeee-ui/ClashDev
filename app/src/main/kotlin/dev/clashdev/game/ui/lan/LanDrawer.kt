@@ -44,6 +44,7 @@ import dev.clashdev.game.lan.LanPeer
 import dev.clashdev.game.ui.components.SmallActionPill
 import dev.clashdev.game.ui.components.TactilePrimaryButton
 import dev.clashdev.game.ui.components.crestDrawableRes
+import dev.clashdev.game.ui.components.crestLabelRes
 import dev.clashdev.game.ui.components.formatDurationSec
 import dev.clashdev.game.ui.theme.ClashDevColors
 import dev.clashdev.game.ui.theme.ClashDevDimens
@@ -275,7 +276,7 @@ private fun LanPeerCard(
             ) {
                 Icon(
                     painter = painterResource(crestDrawableRes(peer.crestId)),
-                    contentDescription = peer.crestId,
+                    contentDescription = stringResource(crestLabelRes(peer.crestId)),
                     tint = ClashDevColors.accentLan,
                     modifier = Modifier.size(ClashDevDimens.iconThumb),
                 )

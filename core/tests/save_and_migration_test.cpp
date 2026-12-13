@@ -192,5 +192,72 @@ TEST(SaveAndMigrationTest, OverCapConfigSafetyBlocksExtraPlacement) {
     EXPECT_EQ(e2.execute(R"({"cmd":"PLACE_WALL_LINE","tiles":[[10,11]]})").code, "ERR_LIMIT");
 }
 
+TEST(SaveAndMigrationTest, SetSettingValidationAndIdentityEdits) {
+    const GameConfig cfg = loadTestConfig();
+
+    Engine e(cfg);
+    ASSERT_EQ(e.execute(R"({"cmd":"NEW_GAME","chief_name":"Chief_One","village_name":"Oakridge","crest_id":"shield_01"})").code,
+              "OK");
+
+    // Valid numeric & enum bounds (SPEC §30.6)
+    EXPECT_EQ(e.execute(R"({"cmd":"SET_SETTING","key":"sfx_volume","value":0})").code, "OK");
+    EXPECT_EQ(e.execute(R"({"cmd":"SET_SETTING","key":"sfx_volume","value":100})").code, "OK");
+    EXPECT_EQ(e.execute(R"({"cmd":"SET_SETTING","key":"music_volume","value":45})").code, "OK");
+    EXPECT_EQ(e.execute(R"({"cmd":"SET_SETTING","key":"text_scale","value":115})").code, "OK");
+    EXPECT_EQ(e.execute(R"({"cmd":"SET_SETTING","key":"text_scale","value":130})").code, "OK");
+
+    // Out-of-range / wrong-type rejections
+    EXPECT_EQ(e.execute(R"({"cmd":"SET_SETTING","key":"sfx_volume","value":-1})").code, "ERR_BAD_PARAMS");
+    EXPECT_EQ(e.execute(R"({"cmd":"SET_SETTING","key":"sfx_volume","value":101})").code, "ERR_BAD_PARAMS");
+    EXPECT_EQ(e.execute(R"({"cmd":"SET_SETTING","key":"music_volume","value":150})").code, "ERR_BAD_PARAMS");
+    EXPECT_EQ(e.execute(R"({"cmd":"SET_SETTING","key":"text_scale","value":120})").code, "ERR_BAD_PARAMS");
+    EXPECT_EQ(e.execute(R"({"cmd":"SET_SETTING","key":"haptics","value":1})").code, "ERR_BAD_PARAMS");
+    EXPECT_EQ(e.execute(R"({"cmd":"SET_SETTING","key":"unknown_key","value":true})").code, "ERR_BAD_PARAMS");
+
+    // Identity fields editable in Settings (SPEC §11.1, OQ-008)
+    EXPECT_EQ(e.execute(R"({"cmd":"SET_SETTING","key":"chief_name","value":"Al"})").code, "ERR_BAD_PARAMS");
+    EXPECT_EQ(e.execute(R"({"cmd":"SET_SETTING","key":"chief_name","value":"0123456789abcdefX"})").code,
+              "ERR_BAD_PARAMS");
+    EXPECT_EQ(e.execute(R"({"cmd":"SET_SETTING","key":"village_name","value":"AB"})").code, "ERR_BAD_PARAMS");
+    EXPECT_EQ(e.execute(R"({"cmd":"SET_SETTING","key":"crest_id","value":"bogus_crest"})").code, "ERR_BAD_PARAMS");
+
+    EXPECT_EQ(e.execute(R"({"cmd":"SET_SETTING","key":"chief_name","value":"  Chief_Valen  "})").code, "OK");
+    EXPECT_EQ(e.execute(R"({"cmd":"SET_SETTING","key":"village_name","value":"Stonehelm Keep"})").code, "OK");
+    EXPECT_EQ(e.execute(R"({"cmd":"SET_SETTING","key":"crest_id","value":"crown_01"})").code, "OK");
+
+    const nlohmann::json hud = nlohmann::json::parse(e.query("hud", "{}"));
+    EXPECT_EQ(hud["chief_name"].get<std::string>(), "Chief_Valen");
+    EXPECT_EQ(hud["village_name"].get<std::string>(), "Stonehelm Keep");
+    EXPECT_EQ(hud["crest_id"].get<std::string>(), "crown_01");
+}
+
+TEST(SaveAndMigrationTest, TypeConfusedJsonReturnsErrSaveCorruptWithoutThrowing) {
+    const GameConfig cfg = loadTestConfig();
+    ASSERT_TRUE(cfg.isValid());
+    Engine e(cfg);
+
+    // 1. Legacy v0 save with type-confused resources and settings
+    const std::string badV0 = R"({
+        "resources": { "wood": [1, 2], "stone": 100 },
+        "town_hall_level": "one"
+    })";
+    EXPECT_EQ(e.loadSave(badV0), static_cast<int32_t>(ErrorCode::ERR_SAVE_CORRUPT));
+
+    // 2. Valid v1 base save mutated with type-confused building coordinate + matching checksum via serialized dump
+    ASSERT_TRUE(e.execute(R"({"cmd":"NEW_GAME","chief_name":"ChiefValen","village_name":"StoneHold","crest_id":"shield_01"})").ok);
+    nlohmann::json corruptedObj = toJson(e.state());
+    corruptedObj["buildings"][0]["grid_x"] = "not_an_int";
+    GameState parsedOut;
+    ErrorCode migErr = ErrorCode::OK;
+    const nlohmann::json mig = SaveMigrator::migrate(corruptedObj, &migErr);
+    EXPECT_EQ(migErr, ErrorCode::OK);
+    // Serialize via fromJson / loadWithChecksum path with type-confused value in v0 & v1:
+    EXPECT_EQ(e.loadSave(mig.dump()), static_cast<int32_t>(ErrorCode::ERR_SAVE_CORRUPT));
+    EXPECT_EQ(loadWithChecksum(R"({"meta":{"save_version":"one"}})", parsedOut), ErrorCode::ERR_SAVE_CORRUPT);
+    EXPECT_EQ(loadWithChecksum(R"({"resources":{"wood":"invalid"}})", parsedOut), ErrorCode::ERR_SAVE_CORRUPT);
+    // Direct fromJson on corrupted tree never throws:
+    EXPECT_NO_THROW({ (void)fromJson(corruptedObj); });
+}
+
 }  // namespace
 }  // namespace clashdev

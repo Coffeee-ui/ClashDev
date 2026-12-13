@@ -1,5 +1,6 @@
 #include <clashdev/config.h>
 #include <clashdev/math.h>
+#include "json_helpers.h"
 #include "sha256_internal.h"
 
 #include <algorithm>
@@ -8,33 +9,48 @@
 namespace clashdev {
 namespace {
 
-ResourceCost parseCost(const nlohmann::json& j) {
+ResourceCost parseCost(const nlohmann::json& j, bool& ok) {
     ResourceCost c;
     if (!j.is_object()) {
+        ok = false;
         return c;
     }
-    c.wood = j.value("wood", int64_t{0});
-    c.stone = j.value("stone", int64_t{0});
-    c.food = j.value("food", int64_t{0});
-    c.gold = j.value("gold", int64_t{0});
+    if (!json_util::readOptInt64(j, "wood", c.wood, 0)) ok = false;
+    if (!json_util::readOptInt64(j, "stone", c.stone, 0)) ok = false;
+    if (!json_util::readOptInt64(j, "food", c.food, 0)) ok = false;
+    if (!json_util::readOptInt64(j, "gold", c.gold, 0)) ok = false;
     return c;
 }
 
-std::vector<int32_t> parseInt32Array(const nlohmann::json& arr) {
+std::vector<int32_t> parseInt32Array(const nlohmann::json& arr, bool& ok) {
     std::vector<int32_t> out;
     if (!arr.is_array()) {
+        ok = false;
         return out;
     }
     out.reserve(arr.size());
     for (const auto& el : arr) {
-        out.push_back(el.get<int32_t>());
+        int32_t v = 0;
+        if (!json_util::tryGetInt32(el, v)) {
+            ok = false;
+            return out;
+        }
+        out.push_back(v);
     }
     return out;
 }
 
+std::vector<int32_t> readInt32ArrayField(const nlohmann::json& obj, const char* key, bool& ok) {
+    if (!obj.is_object() || !obj.contains(key)) {
+        return {};
+    }
+    return parseInt32Array(obj[key], ok);
+}
+
 int64_t jsonDecimalScaled(const nlohmann::json& j, int64_t scale, int64_t fallback) {
-    if (j.is_number_integer()) {
-        return j.get<int64_t>() * scale;
+    int64_t iv = 0;
+    if (json_util::tryGetInt64(j, iv)) {
+        return iv * scale;
     }
     if (j.is_number_float()) {
         int64_t out = 0;
@@ -42,9 +58,10 @@ int64_t jsonDecimalScaled(const nlohmann::json& j, int64_t scale, int64_t fallba
             return out;
         }
     }
-    if (j.is_string()) {
+    std::string sv;
+    if (json_util::tryGetString(j, sv)) {
         int64_t out = 0;
-        if (parseDecimalScaled(j.get<std::string>(), scale, out)) {
+        if (parseDecimalScaled(sv, scale, out)) {
             return out;
         }
     }
@@ -85,23 +102,30 @@ bool parseInt32Strict(const std::string& s, int32_t& out) {
     return true;
 }
 
-template <typename T>
-bool readRequiredNum(const nlohmann::json& obj, const char* key, T& out, bool& ok) {
-    if (!obj.is_object() || !obj.contains(key) || !obj[key].is_number()) {
+bool readRequiredNum(const nlohmann::json& obj, const char* key, int32_t& out, bool& ok) {
+    if (!obj.is_object() || !obj.contains(key) || !json_util::tryGetInt32(obj[key], out)) {
         ok = false;
         return false;
     }
-    out = obj[key].get<T>();
     return true;
 }
 
-Rect parseRect(const nlohmann::json& arr) {
+bool readRequiredNum(const nlohmann::json& obj, const char* key, int64_t& out, bool& ok) {
+    if (!obj.is_object() || !obj.contains(key) || !json_util::tryGetInt64(obj[key], out)) {
+        ok = false;
+        return false;
+    }
+    return true;
+}
+
+Rect parseRect(const nlohmann::json& arr, bool& ok) {
     Rect r;
-    if (arr.is_array() && arr.size() == 4) {
-        r.x0 = arr[0].get<int32_t>();
-        r.y0 = arr[1].get<int32_t>();
-        r.x1 = arr[2].get<int32_t>();
-        r.y1 = arr[3].get<int32_t>();
+    if (!arr.is_array() || arr.size() != 4 ||
+        !json_util::tryGetInt32(arr[0], r.x0) ||
+        !json_util::tryGetInt32(arr[1], r.y0) ||
+        !json_util::tryGetInt32(arr[2], r.x1) ||
+        !json_util::tryGetInt32(arr[3], r.y1)) {
+        ok = false;
     }
     return r;
 }
@@ -220,7 +244,12 @@ GameConfig GameConfig::load(const std::string& configJson, const std::string& ca
             const auto& wv = c["wave"];
             if (wv.contains("mid_share_pct") && wv["mid_share_pct"].is_object()) {
                 for (auto it = wv["mid_share_pct"].begin(); it != wv["mid_share_pct"].end(); ++it) {
-                    cfg.constants_.wave_mid_share_pct[it.key()] = it.value().get<int32_t>();
+                    int32_t pct = 0;
+                    if (!json_util::tryGetInt32(it.value(), pct)) {
+                        reqOk = false;
+                        break;
+                    }
+                    cfg.constants_.wave_mid_share_pct[it.key()] = pct;
                 }
             } else {
                 reqOk = false;
@@ -233,13 +262,21 @@ GameConfig GameConfig::load(const std::string& configJson, const std::string& ca
                 for (auto it = wv["spawn_edges"].begin(); it != wv["spawn_edges"].end(); ++it) {
                     Rect edge;
                     const auto& ev = it.value();
+                    if (!ev.is_object()) {
+                        reqOk = false;
+                        break;
+                    }
                     if (ev.contains("x") && ev["x"].is_array() && ev["x"].size() >= 2) {
-                        edge.x0 = ev["x"][0].get<int32_t>();
-                        edge.x1 = ev["x"][1].get<int32_t>();
+                        if (!json_util::tryGetInt32(ev["x"][0], edge.x0) ||
+                            !json_util::tryGetInt32(ev["x"][1], edge.x1)) {
+                            reqOk = false;
+                        }
                     }
                     if (ev.contains("y") && ev["y"].is_array() && ev["y"].size() >= 2) {
-                        edge.y0 = ev["y"][0].get<int32_t>();
-                        edge.y1 = ev["y"][1].get<int32_t>();
+                        if (!json_util::tryGetInt32(ev["y"][0], edge.y0) ||
+                            !json_util::tryGetInt32(ev["y"][1], edge.y1)) {
+                            reqOk = false;
+                        }
                     }
                     cfg.constants_.wave_spawn_edges[it.key()] = edge;
                 }
@@ -294,13 +331,18 @@ GameConfig GameConfig::load(const std::string& configJson, const std::string& ca
                 for (auto it = cm["replay_star_fraction_bp"].begin();
                      it != cm["replay_star_fraction_bp"].end(); ++it) {
                     int32_t starKey = 0;
+                    int32_t fracBp = 0;
                     if (parseInt32Strict(it.key(), starKey)) {
-                        cfg.constants_.campaign.replay_star_fraction_bp[starKey] = it.value().get<int32_t>();
+                        if (!json_util::tryGetInt32(it.value(), fracBp)) {
+                            reqOk = false;
+                            break;
+                        }
+                        cfg.constants_.campaign.replay_star_fraction_bp[starKey] = fracBp;
                     }
                 }
             }
-            if (cm.contains("replay_fatigue_bp") && cm["replay_fatigue_bp"].is_array()) {
-                cfg.constants_.campaign.replay_fatigue_bp = parseInt32Array(cm["replay_fatigue_bp"]);
+            if (cm.contains("replay_fatigue_bp")) {
+                cfg.constants_.campaign.replay_fatigue_bp = parseInt32Array(cm["replay_fatigue_bp"], reqOk);
             }
         } else {
             reqOk = false;
@@ -326,7 +368,7 @@ GameConfig GameConfig::load(const std::string& configJson, const std::string& ca
             const auto& w = c["worker"];
             if (w.contains("hire_cost") && w["hire_cost"].is_object()) {
                 for (auto it = w["hire_cost"].begin(); it != w["hire_cost"].end(); ++it) {
-                    cfg.constants_.worker_hire_cost[it.key()] = parseCost(it.value());
+                    cfg.constants_.worker_hire_cost[it.key()] = parseCost(it.value(), reqOk);
                 }
             } else {
                 reqOk = false;
@@ -337,23 +379,65 @@ GameConfig GameConfig::load(const std::string& configJson, const std::string& ca
         } else {
             reqOk = false;
         }
+
+        if (c.contains("raid")) {
+            if (!c["raid"].is_object()) {
+                reqOk = false;
+            } else {
+                const auto& rd = c["raid"];
+                if (rd.contains("bds_scores")) {
+                    if (!rd["bds_scores"].is_object()) {
+                        reqOk = false;
+                    } else {
+                        const auto& bs = rd["bds_scores"];
+                        if (!json_util::readOptInt32(bs, "th_base", cfg.constants_.raid_bds_th_base, cfg.constants_.raid_bds_th_base)) reqOk = false;
+                        if (!json_util::readOptInt32(bs, "archer_tower", cfg.constants_.raid_bds_archer_tower, cfg.constants_.raid_bds_archer_tower)) reqOk = false;
+                        if (!json_util::readOptInt32(bs, "cannon", cfg.constants_.raid_bds_cannon, cfg.constants_.raid_bds_cannon)) reqOk = false;
+                        if (!json_util::readOptInt32(bs, "mortar", cfg.constants_.raid_bds_mortar, cfg.constants_.raid_bds_mortar)) reqOk = false;
+                        if (!json_util::readOptInt32(bs, "wall_base", cfg.constants_.raid_bds_wall_base, cfg.constants_.raid_bds_wall_base)) reqOk = false;
+                    }
+                }
+                if (rd.contains("wave_budget")) {
+                    if (!rd["wave_budget"].is_object()) {
+                        reqOk = false;
+                    } else {
+                        const auto& wb = rd["wave_budget"];
+                        if (!json_util::readOptInt32(wb, "base_bp", cfg.constants_.wave_budget_base_bp, cfg.constants_.wave_budget_base_bp)) reqOk = false;
+                        if (!json_util::readOptInt32(wb, "step_bp", cfg.constants_.wave_budget_step_bp, cfg.constants_.wave_budget_step_bp)) reqOk = false;
+                        if (!json_util::readOptInt32(wb, "boss_mult_bp", cfg.constants_.wave_budget_boss_mult_bp, cfg.constants_.wave_budget_boss_mult_bp)) reqOk = false;
+                        if (!json_util::readOptInt32(wb, "boss_every_waves", cfg.constants_.wave_boss_every_waves, cfg.constants_.wave_boss_every_waves)) reqOk = false;
+                        if (!json_util::readOptInt32(wb, "slope_max_wave", cfg.constants_.wave_budget_slope_max_wave, cfg.constants_.wave_budget_slope_max_wave)) reqOk = false;
+                    }
+                }
+            }
+        }
+
+        if (c.contains("limits")) {
+            if (!c["limits"].is_object()) {
+                reqOk = false;
+            } else {
+                const auto& lm = c["limits"];
+                if (!json_util::readOptInt32(lm, "wall_batch_max", cfg.constants_.wall_batch_max, cfg.constants_.wall_batch_max)) reqOk = false;
+                if (!json_util::readOptInt32(lm, "train_batch_max", cfg.constants_.train_batch_max, cfg.constants_.train_batch_max)) reqOk = false;
+            }
+        }
     } else {
         reqOk = false;
     }
 
     if (j.contains("tables") && j["tables"].is_object()) {
         const auto& t = j["tables"];
-        cfg.tables_.hp_scale_bp = parseInt32Array(t.value("hp_scale_bp", nlohmann::json::array()));
-        cfg.tables_.dmg_scale_bp = parseInt32Array(t.value("dmg_scale_bp", nlohmann::json::array()));
-        cfg.tables_.wall_hp_scale_bp = parseInt32Array(t.value("wall_hp_scale_bp", nlohmann::json::array()));
-        cfg.tables_.bds_defense_bp = parseInt32Array(t.value("bds_defense_bp", nlohmann::json::array()));
-        cfg.tables_.bds_wall_bp = parseInt32Array(t.value("bds_wall_bp", nlohmann::json::array()));
-        cfg.tables_.bds_unit_bp = parseInt32Array(t.value("bds_unit_bp", nlohmann::json::array()));
-        cfg.tables_.bds_hero_bp = parseInt32Array(t.value("bds_hero_bp", nlohmann::json::array()));
-        cfg.tables_.cost_scale_bp = parseInt32Array(t.value("cost_scale_bp", nlohmann::json::array()));
-        cfg.tables_.time_scale_milli = parseInt32Array(t.value("time_scale_milli", nlohmann::json::array()));
-        cfg.tables_.xp_next = parseInt32Array(t.value("xp_next", nlohmann::json::array()));
-        cfg.tables_.builder_speed_bp = parseInt32Array(t.value("builder_speed_bp", nlohmann::json::array()));
+        cfg.tables_.hp_scale_bp = readInt32ArrayField(t, "hp_scale_bp", reqOk);
+        cfg.tables_.dmg_scale_bp = readInt32ArrayField(t, "dmg_scale_bp", reqOk);
+        cfg.tables_.wall_hp_scale_bp = readInt32ArrayField(t, "wall_hp_scale_bp", reqOk);
+        cfg.tables_.bds_defense_bp = readInt32ArrayField(t, "bds_defense_bp", reqOk);
+        cfg.tables_.bds_wall_bp = readInt32ArrayField(t, "bds_wall_bp", reqOk);
+        cfg.tables_.bds_unit_bp = readInt32ArrayField(t, "bds_unit_bp", reqOk);
+        cfg.tables_.bds_hero_bp = readInt32ArrayField(t, "bds_hero_bp", reqOk);
+        cfg.tables_.cost_scale_bp = readInt32ArrayField(t, "cost_scale_bp", reqOk);
+        cfg.tables_.time_scale_milli = readInt32ArrayField(t, "time_scale_milli", reqOk);
+        cfg.tables_.xp_next = readInt32ArrayField(t, "xp_next", reqOk);
+        cfg.tables_.builder_speed_bp = readInt32ArrayField(t, "builder_speed_bp", reqOk);
     } else {
         reqOk = false;
     }
@@ -395,30 +479,38 @@ GameConfig GameConfig::load(const std::string& configJson, const std::string& ca
     if (j.contains("starter") && j["starter"].is_object()) {
         const auto& s = j["starter"];
         if (s.contains("resources")) {
-            cfg.starter_.resources = parseCost(s["resources"]);
+            cfg.starter_.resources = parseCost(s["resources"], reqOk);
         }
         if (s.contains("buildings") && s["buildings"].is_array()) {
             for (const auto& item : s["buildings"]) {
                 if (item.is_array() && item.size() >= 3) {
                     StarterBuildingSpec spec;
-                    spec.type = item[0].get<std::string>();
-                    spec.x = item[1].get<int32_t>();
-                    spec.y = item[2].get<int32_t>();
+                    if (!json_util::tryGetString(item[0], spec.type) ||
+                        !json_util::tryGetInt32(item[1], spec.x) ||
+                        !json_util::tryGetInt32(item[2], spec.y)) {
+                        reqOk = false;
+                        break;
+                    }
                     cfg.starter_.buildings.push_back(spec);
+                } else {
+                    reqOk = false;
                 }
             }
         }
         if (s.contains("ancient_gold_mine") && s["ancient_gold_mine"].is_object()) {
             const auto& gm = s["ancient_gold_mine"];
-            cfg.starter_.gold_mine_x = gm.value("x", 0);
-            cfg.starter_.gold_mine_y = gm.value("y", 0);
-            cfg.starter_.gold_mine_state = gm.value("state", "ruined");
+            if (!json_util::readOptInt32(gm, "x", cfg.starter_.gold_mine_x, 0)) reqOk = false;
+            if (!json_util::readOptInt32(gm, "y", cfg.starter_.gold_mine_y, 0)) reqOk = false;
+            if (!json_util::readOptString(gm, "state", cfg.starter_.gold_mine_state, "ruined")) reqOk = false;
         }
         if (s.contains("army") && s["army"].is_object()) {
             for (auto it = s["army"].begin(); it != s["army"].end(); ++it) {
                 StarterArmySpec spec;
                 spec.type = it.key();
-                spec.count = it.value().get<int32_t>();
+                if (!json_util::tryGetInt32(it.value(), spec.count)) {
+                    reqOk = false;
+                    break;
+                }
                 cfg.starter_.army.push_back(spec);
             }
         }
@@ -426,14 +518,21 @@ GameConfig GameConfig::load(const std::string& configJson, const std::string& ca
             for (const auto& w : s["workers"]) {
                 if (w.is_array() && w.size() >= 3) {
                     StarterWorkerSpec spec;
-                    spec.type = w[0].get<std::string>();
-                    spec.level = w[1].get<int32_t>();
-                    spec.building_type = w[2].get<std::string>();
+                    if (!json_util::tryGetString(w[0], spec.type) ||
+                        !json_util::tryGetInt32(w[1], spec.level) ||
+                        !json_util::tryGetString(w[2], spec.building_type)) {
+                        reqOk = false;
+                        break;
+                    }
                     cfg.starter_.workers.push_back(spec);
+                } else {
+                    reqOk = false;
                 }
             }
         }
-        cfg.starter_.tutorial_free_archer_tower = s.value("tutorial_free_archer_tower", false);
+        if (!json_util::readOptBool(s, "tutorial_free_archer_tower", cfg.starter_.tutorial_free_archer_tower, false)) {
+            reqOk = false;
+        }
     }
 
     if (j.contains("town_hall_limits") && j["town_hall_limits"].is_object()) {
@@ -448,7 +547,11 @@ GameConfig GameConfig::load(const std::string& configJson, const std::string& ca
             if (it.value().is_object()) {
                 for (auto kv = it.value().begin(); kv != it.value().end(); ++kv) {
                     const std::string& k = kv.key();
-                    const int32_t v = kv.value().get<int32_t>();
+                    int32_t v = 0;
+                    if (!json_util::tryGetInt32(kv.value(), v)) {
+                        reqOk = false;
+                        continue;
+                    }
                     if (k == "gold_mine_cap") {
                         lim.gold_mine_cap = v;
                     } else if (k == "queue_slots") {
@@ -459,6 +562,8 @@ GameConfig GameConfig::load(const std::string& configJson, const std::string& ca
                         lim.building_caps[k] = v;
                     }
                 }
+            } else {
+                reqOk = false;
             }
             cfg.th_limits_[thLv] = lim;
             if (thLv > cfg.max_th_level_) {
@@ -470,35 +575,48 @@ GameConfig GameConfig::load(const std::string& configJson, const std::string& ca
     if (j.contains("buildings") && j["buildings"].is_object()) {
         for (auto it = j["buildings"].begin(); it != j["buildings"].end(); ++it) {
             const auto& b = it.value();
+            if (!b.is_object()) {
+                reqOk = false;
+                continue;
+            }
             BuildingDef def;
             def.id = it.key();
-            def.type_id = b.value("type_id", 0);
+            if (!json_util::readOptInt32(b, "type_id", def.type_id, 0)) reqOk = false;
             if (b.contains("footprint") && b["footprint"].is_array() && b["footprint"].size() >= 2) {
-                def.width = b["footprint"][0].get<int32_t>();
-                def.height = b["footprint"][1].get<int32_t>();
+                if (!json_util::tryGetInt32(b["footprint"][0], def.width) ||
+                    !json_util::tryGetInt32(b["footprint"][1], def.height)) {
+                    reqOk = false;
+                }
             }
-            def.base_hp = b.value("base_hp", 0);
-            def.has_levels = b.value("has_levels", false);
+            if (!json_util::readOptInt32(b, "base_hp", def.base_hp, 0)) reqOk = false;
+            if (!json_util::readOptBool(b, "has_levels", def.has_levels, false)) reqOk = false;
             if (b.contains("tags") && b["tags"].is_array()) {
                 for (const auto& tag : b["tags"]) {
-                    def.tags.push_back(tag.get<std::string>());
+                    std::string ts;
+                    if (!json_util::tryGetString(tag, ts)) {
+                        reqOk = false;
+                        break;
+                    }
+                    def.tags.push_back(std::move(ts));
                 }
             }
             if (b.contains("base_cost")) {
-                def.base_cost = parseCost(b["base_cost"]);
+                def.base_cost = parseCost(b["base_cost"], reqOk);
             }
-            def.base_time_sec = b.value("base_time_sec", 0);
-            def.hp_scale = b.value("hp_scale", "hp_scale_bp");
+            if (!json_util::readOptInt32(b, "base_time_sec", def.base_time_sec, 0)) reqOk = false;
+            if (!json_util::readOptString(b, "hp_scale", def.hp_scale, "hp_scale_bp")) reqOk = false;
             if (b.contains("rebuild") && b["rebuild"].is_object()) {
                 def.has_rebuild = true;
-                def.rebuild_cost = parseCost(b["rebuild"].value("cost", nlohmann::json::object()));
-                def.rebuild_time_sec = b["rebuild"].value("time_sec", 0);
+                if (b["rebuild"].contains("cost")) {
+                    def.rebuild_cost = parseCost(b["rebuild"]["cost"], reqOk);
+                }
+                if (!json_util::readOptInt32(b["rebuild"], "time_sec", def.rebuild_time_sec, 0)) reqOk = false;
             }
-            def.invulnerable_floor_hp = b.value("invulnerable_floor_hp", 0);
+            if (!json_util::readOptInt32(b, "invulnerable_floor_hp", def.invulnerable_floor_hp, 0)) reqOk = false;
             if (b.contains("weapon") && b["weapon"].is_object()) {
                 const auto& w = b["weapon"];
                 def.weapon.has_weapon = true;
-                def.weapon.damage = w.value("damage", 0);
+                if (!json_util::readOptInt32(w, "damage", def.weapon.damage, 0)) reqOk = false;
                 if (w.contains("atk_spd")) {
                     def.weapon.atk_spd_ms = static_cast<int32_t>(jsonDecimalScaled(w["atk_spd"], 1000, 1000));
                 }
@@ -511,14 +629,18 @@ GameConfig GameConfig::load(const std::string& configJson, const std::string& ca
                 if (w.contains("splash_radius")) {
                     def.weapon.splash_radius_mt = static_cast<int32_t>(jsonDecimalScaled(w["splash_radius"], 1000, 0));
                 }
+                if (!json_util::readOptInt32(w, "inner_splash_radius_mt", def.weapon.inner_splash_radius_mt, 1000)) reqOk = false;
+                if (!json_util::readOptInt32(w, "outer_falloff_bp", def.weapon.outer_falloff_bp, 5000)) reqOk = false;
+                if (!json_util::readOptInt32(w, "knockback_max_armor_bp", def.weapon.knockback_max_armor_bp, 1500)) reqOk = false;
+                if (!json_util::readOptInt32(w, "knockback_ticks", def.weapon.knockback_ticks, 6)) reqOk = false;
                 if (w.contains("armor_pierce")) {
                     def.weapon.armor_pierce_bp = static_cast<int32_t>(jsonDecimalScaled(w["armor_pierce"], 10000, 0));
                 }
-                def.weapon.targets = w.value("targets", "all");
+                if (!json_util::readOptString(w, "targets", def.weapon.targets, "all")) reqOk = false;
                 if (w.contains("proj_speed")) {
                     def.weapon.proj_speed_mt_per_sec = static_cast<int32_t>(jsonDecimalScaled(w["proj_speed"], 1000, 0));
                 }
-                def.weapon.dmg_scale = w.value("dmg_scale", "dmg_scale_bp");
+                if (!json_util::readOptString(w, "dmg_scale", def.weapon.dmg_scale, "dmg_scale_bp")) reqOk = false;
             }
             cfg.buildings_by_name_[def.id] = def;
             cfg.building_names_by_id_[def.type_id] = def.id;
@@ -528,18 +650,27 @@ GameConfig GameConfig::load(const std::string& configJson, const std::string& ca
     if (j.contains("units") && j["units"].is_object()) {
         for (auto it = j["units"].begin(); it != j["units"].end(); ++it) {
             const auto& uv = it.value();
+            if (!uv.is_object()) {
+                reqOk = false;
+                continue;
+            }
             UnitDef u;
             u.id = it.key();
-            u.type_id = uv.value("type_id", 0);
-            u.category = uv.value("category", "combat");
-            u.has_levels = uv.value("has_levels", true);
+            if (!json_util::readOptInt32(uv, "type_id", u.type_id, 0)) reqOk = false;
+            if (!json_util::readOptString(uv, "category", u.category, "combat")) reqOk = false;
+            if (!json_util::readOptBool(uv, "has_levels", u.has_levels, true)) reqOk = false;
             if (uv.contains("tags") && uv["tags"].is_array()) {
                 for (const auto& tag : uv["tags"]) {
-                    u.tags.push_back(tag.get<std::string>());
+                    std::string ts;
+                    if (!json_util::tryGetString(tag, ts)) {
+                        reqOk = false;
+                        break;
+                    }
+                    u.tags.push_back(std::move(ts));
                 }
             }
-            u.base_hp = uv.value("base_hp", 0);
-            u.base_dmg = uv.value("base_dmg", 0);
+            if (!json_util::readOptInt32(uv, "base_hp", u.base_hp, 0)) reqOk = false;
+            if (!json_util::readOptInt32(uv, "base_dmg", u.base_dmg, 0)) reqOk = false;
             if (uv.contains("atk_spd")) {
                 u.atk_spd_ms = static_cast<int32_t>(jsonDecimalScaled(uv["atk_spd"], 1000, 1000));
             }
@@ -552,13 +683,13 @@ GameConfig GameConfig::load(const std::string& configJson, const std::string& ca
             if (uv.contains("armor")) {
                 u.armor_bp = static_cast<int32_t>(jsonDecimalScaled(uv["armor"], 10000, 0));
             }
-            u.threat_score = uv.value("threat_score", 0);
-            u.housing = uv.value("housing", 1);
-            u.unlock_barracks_lv = uv.value("unlock_barracks_lv", 1);
+            if (!json_util::readOptInt32(uv, "threat_score", u.threat_score, 0)) reqOk = false;
+            if (!json_util::readOptInt32(uv, "housing", u.housing, 1)) reqOk = false;
+            if (!json_util::readOptInt32(uv, "unlock_barracks_lv", u.unlock_barracks_lv, 1)) reqOk = false;
             if (uv.contains("train_cost")) {
-                u.train_cost = parseCost(uv["train_cost"]);
+                u.train_cost = parseCost(uv["train_cost"], reqOk);
             }
-            u.train_time_sec = uv.value("train_time_sec", 0);
+            if (!json_util::readOptInt32(uv, "train_time_sec", u.train_time_sec, 0)) reqOk = false;
             if (uv.contains("proj_speed")) {
                 u.proj_speed_mt_per_sec = static_cast<int32_t>(jsonDecimalScaled(uv["proj_speed"], 1000, 0));
             }
@@ -574,8 +705,8 @@ GameConfig GameConfig::load(const std::string& configJson, const std::string& ca
             if (uv.contains("ranged_shield_block")) {
                 u.ranged_shield_block_bp = static_cast<int32_t>(jsonDecimalScaled(uv["ranged_shield_block"], 10000, 0));
             }
-            u.shield_arc_deg = uv.value("shield_arc_deg", 0);
-            u.target_pref = uv.value("target_pref", "");
+            if (!json_util::readOptInt32(uv, "shield_arc_deg", u.shield_arc_deg, 0)) reqOk = false;
+            if (!json_util::readOptString(uv, "target_pref", u.target_pref, "")) reqOk = false;
             cfg.units_by_name_[u.id] = u;
             cfg.unit_names_by_id_[u.type_id] = u.id;
         }
@@ -583,9 +714,9 @@ GameConfig GameConfig::load(const std::string& configJson, const std::string& ca
 
     if (j.contains("hero") && j["hero"].is_object()) {
         const auto& h = j["hero"];
-        cfg.hero_.type_id = h.value("type_id", 1);
-        cfg.hero_.base_hp = h.value("base_hp", 850);
-        cfg.hero_.base_dmg = h.value("base_dmg", 55);
+        if (!json_util::readOptInt32(h, "type_id", cfg.hero_.type_id, 1)) reqOk = false;
+        if (!json_util::readOptInt32(h, "base_hp", cfg.hero_.base_hp, 850)) reqOk = false;
+        if (!json_util::readOptInt32(h, "base_dmg", cfg.hero_.base_dmg, 55)) reqOk = false;
         if (h.contains("atk_spd")) {
             cfg.hero_.atk_spd_ms = static_cast<int32_t>(jsonDecimalScaled(h["atk_spd"], 1000, 1100));
         }
@@ -598,37 +729,46 @@ GameConfig GameConfig::load(const std::string& configJson, const std::string& ca
         if (h.contains("armor")) {
             cfg.hero_.armor_bp = static_cast<int32_t>(jsonDecimalScaled(h["armor"], 10000, 3000));
         }
-        cfg.hero_.xp_mult_bp = h.value("xp_mult_bp", 12500);
-        cfg.hero_.threat_base = h.value("threat_base", 180);
+        if (!json_util::readOptInt32(h, "xp_mult_bp", cfg.hero_.xp_mult_bp, 12500)) reqOk = false;
+        if (!json_util::readOptInt32(h, "threat_base", cfg.hero_.threat_base, 180)) reqOk = false;
         if (h.contains("tags") && h["tags"].is_array()) {
             for (const auto& tag : h["tags"]) {
-                cfg.hero_.tags.push_back(tag.get<std::string>());
+                std::string ts;
+                if (!json_util::tryGetString(tag, ts)) {
+                    reqOk = false;
+                    break;
+                }
+                cfg.hero_.tags.push_back(std::move(ts));
             }
         }
         if (h.contains("rally") && h["rally"].is_object()) {
             const auto& rl = h["rally"];
-            cfg.hero_.rally_duration_ms = rl.value("duration_ms", 8000);
+            if (!json_util::readOptInt32(rl, "duration_ms", cfg.hero_.rally_duration_ms, 8000)) reqOk = false;
             if (rl.contains("radius")) {
                 cfg.hero_.rally_radius_mt = static_cast<int32_t>(jsonDecimalScaled(rl["radius"], 1000, 6000));
             }
-            cfg.hero_.rally_move_bonus_bp = rl.value("move_bonus_bp", 3000);
-            cfg.hero_.rally_atk_speed_bonus_bp = rl.value("atk_speed_bonus_bp", 2000);
-            cfg.hero_.rally_cooldown_ms = rl.value("cooldown_ms", 45000);
+            if (!json_util::readOptInt32(rl, "move_bonus_bp", cfg.hero_.rally_move_bonus_bp, 3000)) reqOk = false;
+            if (!json_util::readOptInt32(rl, "atk_speed_bonus_bp", cfg.hero_.rally_atk_speed_bonus_bp, 2000)) reqOk = false;
+            if (!json_util::readOptInt32(rl, "cooldown_ms", cfg.hero_.rally_cooldown_ms, 45000)) reqOk = false;
         }
-        cfg.hero_.recovery_ko_sec = h.value("recovery_ko_sec", 600);
-        cfg.hero_.recovery_full_heal_sec = h.value("recovery_full_heal_sec", 180);
-        cfg.hero_.gold_to_xp = h.value("gold_to_xp", 20);
+        if (!json_util::readOptInt32(h, "recovery_ko_sec", cfg.hero_.recovery_ko_sec, 600)) reqOk = false;
+        if (!json_util::readOptInt32(h, "recovery_full_heal_sec", cfg.hero_.recovery_full_heal_sec, 180)) reqOk = false;
+        if (!json_util::readOptInt32(h, "gold_to_xp", cfg.hero_.gold_to_xp, 20)) reqOk = false;
     }
 
     if (j.contains("monsters") && j["monsters"].is_object()) {
         for (auto it = j["monsters"].begin(); it != j["monsters"].end(); ++it) {
             const auto& mv = it.value();
+            if (!mv.is_object()) {
+                reqOk = false;
+                continue;
+            }
             MonsterDef m;
             m.id = it.key();
-            m.type_id = mv.value("type_id", 0);
-            m.base_hp = mv.value("base_hp", 0);
-            m.hp_mult_bp = mv.value("hp_mult_bp", 10000);
-            m.base_dmg = mv.value("base_dmg", 0);
+            if (!json_util::readOptInt32(mv, "type_id", m.type_id, 0)) reqOk = false;
+            if (!json_util::readOptInt32(mv, "base_hp", m.base_hp, 0)) reqOk = false;
+            if (!json_util::readOptInt32(mv, "hp_mult_bp", m.hp_mult_bp, 10000)) reqOk = false;
+            if (!json_util::readOptInt32(mv, "base_dmg", m.base_dmg, 0)) reqOk = false;
             if (mv.contains("atk_spd")) {
                 m.atk_spd_ms = static_cast<int32_t>(jsonDecimalScaled(mv["atk_spd"], 1000, 1000));
             }
@@ -641,12 +781,17 @@ GameConfig GameConfig::load(const std::string& configJson, const std::string& ca
             if (mv.contains("armor")) {
                 m.armor_bp = static_cast<int32_t>(jsonDecimalScaled(mv["armor"], 10000, 0));
             }
-            m.threat_cost = mv.value("threat_cost", 0);
-            m.earliest_wave = mv.value("earliest_wave", 1);
-            m.xp_tier_mult_bp = mv.value("xp_tier_mult_bp", 10000);
+            if (!json_util::readOptInt32(mv, "threat_cost", m.threat_cost, 0)) reqOk = false;
+            if (!json_util::readOptInt32(mv, "earliest_wave", m.earliest_wave, 1)) reqOk = false;
+            if (!json_util::readOptInt32(mv, "xp_tier_mult_bp", m.xp_tier_mult_bp, 10000)) reqOk = false;
             if (mv.contains("tags") && mv["tags"].is_array()) {
                 for (const auto& tag : mv["tags"]) {
-                    m.tags.push_back(tag.get<std::string>());
+                    std::string ts;
+                    if (!json_util::tryGetString(tag, ts)) {
+                        reqOk = false;
+                        break;
+                    }
+                    m.tags.push_back(std::move(ts));
                 }
             }
             if (mv.contains("proj_speed")) {
@@ -661,12 +806,12 @@ GameConfig GameConfig::load(const std::string& configJson, const std::string& ca
             if (mv.contains("cleave_radius")) {
                 m.cleave_radius_mt = static_cast<int32_t>(jsonDecimalScaled(mv["cleave_radius"], 1000, 0));
             }
-            m.cleave_pct = mv.value("cleave_pct", 0);
+            if (!json_util::readOptInt32(mv, "cleave_pct", m.cleave_pct, 0)) reqOk = false;
             if (mv.contains("enrage") && mv["enrage"].is_object()) {
                 const auto& en = mv["enrage"];
-                m.enrage_below_hp_pct = en.value("below_hp_pct", 0);
-                m.enrage_move_bonus_bp = en.value("move_bonus_bp", 0);
-                m.enrage_atk_speed_bonus_bp = en.value("atk_speed_bonus_bp", 0);
+                if (!json_util::readOptInt32(en, "below_hp_pct", m.enrage_below_hp_pct, 0)) reqOk = false;
+                if (!json_util::readOptInt32(en, "move_bonus_bp", m.enrage_move_bonus_bp, 0)) reqOk = false;
+                if (!json_util::readOptInt32(en, "atk_speed_bonus_bp", m.enrage_atk_speed_bonus_bp, 0)) reqOk = false;
             }
             if (mv.contains("burn") && mv["burn"].is_object()) {
                 const auto& bn = mv["burn"];
@@ -674,17 +819,17 @@ GameConfig GameConfig::load(const std::string& configJson, const std::string& ca
                 if (bn.contains("radius")) {
                     m.burn_radius_mt = static_cast<int32_t>(jsonDecimalScaled(bn["radius"], 1000, 0));
                 }
-                m.burn_dps = bn.value("dps", 0);
-                m.burn_duration_ms = bn.value("duration_ms", 0);
+                if (!json_util::readOptInt32(bn, "dps", m.burn_dps, 0)) reqOk = false;
+                if (!json_util::readOptInt32(bn, "duration_ms", m.burn_duration_ms, 0)) reqOk = false;
             }
             if (mv.contains("slam") && mv["slam"].is_object()) {
                 const auto& sl = mv["slam"];
                 m.has_slam = true;
-                m.slam_every_ms = sl.value("every_ms", 0);
+                if (!json_util::readOptInt32(sl, "every_ms", m.slam_every_ms, 0)) reqOk = false;
                 if (sl.contains("radius")) {
                     m.slam_radius_mt = static_cast<int32_t>(jsonDecimalScaled(sl["radius"], 1000, 0));
                 }
-                m.slam_damage_pct = sl.value("damage_pct_of_dmg", 0);
+                if (!json_util::readOptInt32(sl, "damage_pct_of_dmg", m.slam_damage_pct, 0)) reqOk = false;
             }
             cfg.monsters_by_name_[m.id] = m;
         }
@@ -692,12 +837,22 @@ GameConfig GameConfig::load(const std::string& configJson, const std::string& ca
 
     if (j.contains("crests") && j["crests"].is_array()) {
         for (const auto& c : j["crests"]) {
-            cfg.crests_.push_back(c.get<std::string>());
+            std::string cs;
+            if (!json_util::tryGetString(c, cs)) {
+                reqOk = false;
+                break;
+            }
+            cfg.crests_.push_back(std::move(cs));
         }
     }
     if (j.contains("emotes") && j["emotes"].is_array()) {
         for (const auto& e : j["emotes"]) {
-            cfg.emotes_.push_back(e.get<std::string>());
+            std::string es;
+            if (!json_util::tryGetString(e, es)) {
+                reqOk = false;
+                break;
+            }
+            cfg.emotes_.push_back(std::move(es));
         }
     }
 
@@ -710,29 +865,29 @@ GameConfig GameConfig::load(const std::string& configJson, const std::string& ca
         const auto& ter = j["terrain"];
         if (ter.contains("forest") && ter["forest"].is_array()) {
             for (const auto& r : ter["forest"]) {
-                paintRect(cfg.terrain_grid_, w, h, parseRect(r), TerrainType::Forest, false);
+                paintRect(cfg.terrain_grid_, w, h, parseRect(r, reqOk), TerrainType::Forest, false);
             }
         }
         if (ter.contains("rock") && ter["rock"].is_array()) {
             for (const auto& r : ter["rock"]) {
-                paintRect(cfg.terrain_grid_, w, h, parseRect(r), TerrainType::Rock, false);
+                paintRect(cfg.terrain_grid_, w, h, parseRect(r, reqOk), TerrainType::Rock, false);
             }
         }
         if (ter.contains("shore") && ter["shore"].is_array()) {
             for (const auto& r : ter["shore"]) {
-                paintRect(cfg.terrain_grid_, w, h, parseRect(r), TerrainType::Shore, false);
+                paintRect(cfg.terrain_grid_, w, h, parseRect(r, reqOk), TerrainType::Shore, false);
             }
         }
         if (ter.contains("water") && ter["water"].is_array()) {
             for (const auto& r : ter["water"]) {
-                paintRect(cfg.terrain_grid_, w, h, parseRect(r), TerrainType::Water, true, TerrainType::Shore);
+                paintRect(cfg.terrain_grid_, w, h, parseRect(r, reqOk), TerrainType::Water, true, TerrainType::Shore);
             }
         }
         if (ter.contains("gold_vein_reserved")) {
-            paintRect(cfg.terrain_grid_, w, h, parseRect(ter["gold_vein_reserved"]), TerrainType::GoldVein, false);
+            paintRect(cfg.terrain_grid_, w, h, parseRect(ter["gold_vein_reserved"], reqOk), TerrainType::GoldVein, false);
         }
         if (ter.contains("grass_buildable")) {
-            paintRect(cfg.terrain_grid_, w, h, parseRect(ter["grass_buildable"]), TerrainType::Grass, false);
+            paintRect(cfg.terrain_grid_, w, h, parseRect(ter["grass_buildable"], reqOk), TerrainType::Grass, false);
         }
     }
 
@@ -742,45 +897,60 @@ GameConfig GameConfig::load(const std::string& configJson, const std::string& ca
         for (const auto& lv : campRoot["levels"]) {
             if (!lv.is_object()) continue;
             CampaignLevelDef def;
-            def.id = lv.value("id", 0);
-            def.act = lv.value("act", 1);
-            def.name = lv.value("name", "");
-            def.recommended_th = lv.value("recommended_th", 1);
-            def.difficulty_tier = lv.value("difficulty_tier", 1);
-            def.is_boss = lv.value("is_boss", false);
-            def.tent = lv.value("tent", "command_tent");
+            if (!json_util::readOptInt32(lv, "id", def.id, 0)) reqOk = false;
+            if (!json_util::readOptInt32(lv, "act", def.act, 1)) reqOk = false;
+            if (!json_util::readOptString(lv, "name", def.name, "")) reqOk = false;
+            if (!json_util::readOptInt32(lv, "recommended_th", def.recommended_th, 1)) reqOk = false;
+            if (!json_util::readOptInt32(lv, "difficulty_tier", def.difficulty_tier, 1)) reqOk = false;
+            if (!json_util::readOptBool(lv, "is_boss", def.is_boss, false)) reqOk = false;
+            if (!json_util::readOptString(lv, "tent", def.tent, "command_tent")) reqOk = false;
             if (lv.contains("structures") && lv["structures"].is_array()) {
                 for (const auto& st : lv["structures"]) {
+                    if (!st.is_object()) {
+                        reqOk = false;
+                        continue;
+                    }
                     CampaignStructureSpec ss;
-                    ss.type = st.value("type", "");
-                    ss.level = st.value("level", 1);
-                    ss.x = st.value("x", 0);
-                    ss.y = st.value("y", 0);
+                    if (!json_util::readOptString(st, "type", ss.type, "")) reqOk = false;
+                    if (!json_util::readOptInt32(st, "level", ss.level, 1)) reqOk = false;
+                    if (!json_util::readOptInt32(st, "x", ss.x, 0)) reqOk = false;
+                    if (!json_util::readOptInt32(st, "y", ss.y, 0)) reqOk = false;
                     def.structures.push_back(ss);
                 }
             }
             if (lv.contains("walls") && lv["walls"].is_object()) {
-                def.walls.level = lv["walls"].value("level", 0);
+                if (!json_util::readOptInt32(lv["walls"], "level", def.walls.level, 0)) reqOk = false;
                 if (lv["walls"].contains("tiles") && lv["walls"]["tiles"].is_array()) {
                     for (const auto& wt : lv["walls"]["tiles"]) {
                         if (wt.is_array() && wt.size() >= 2) {
-                            def.walls.tiles.emplace_back(wt[0].get<int32_t>(), wt[1].get<int32_t>());
+                            int32_t wx = 0, wy = 0;
+                            if (!json_util::tryGetInt32(wt[0], wx) || !json_util::tryGetInt32(wt[1], wy)) {
+                                reqOk = false;
+                            } else {
+                                def.walls.tiles.emplace_back(wx, wy);
+                            }
+                        } else {
+                            reqOk = false;
                         }
                     }
                 }
             }
             if (lv.contains("monsters") && lv["monsters"].is_array()) {
                 for (const auto& mn : lv["monsters"]) {
+                    if (!mn.is_object()) {
+                        reqOk = false;
+                        continue;
+                    }
                     CampaignMonsterSpec ms;
-                    ms.type = mn.value("type", "");
-                    ms.level = mn.value("level", 1);
-                    ms.x = mn.value("x", 0);
-                    ms.y = mn.value("y", 0);
+                    if (!json_util::readOptString(mn, "type", ms.type, "")) reqOk = false;
+                    if (!json_util::readOptInt32(mn, "level", ms.level, 1)) reqOk = false;
+                    if (!json_util::readOptInt32(mn, "x", ms.x, 0)) reqOk = false;
+                    if (!json_util::readOptInt32(mn, "y", ms.y, 0)) reqOk = false;
                     def.monsters.push_back(ms);
                 }
             }
             if (lv.contains("first_clear_loot")) {
-                def.first_clear_loot = parseCost(lv["first_clear_loot"]);
+                def.first_clear_loot = parseCost(lv["first_clear_loot"], reqOk);
             }
             cfg.campaign_levels_.push_back(std::move(def));
         }

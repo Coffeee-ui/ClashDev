@@ -5,7 +5,7 @@ Verified deterministic test outputs for ClashDev C++17 core (`core/`).
 ## Config Bundle SHA-256 (`§25.2`, `§29.1`)
 
 * Concatenated `app/src/main/assets/game_config.json` + `app/src/main/assets/campaign_levels.json`:
-  `966b923a372da46cb94736b303cb1ef6635296774f19040fc41830a496d588c5`
+  `136bb76ce07d78aa076221e92d116db9d688d05c4934d36731bdda652ccb799d`
 
 ## Phase A Golden Vectors (`§24.3`, `§17.3`)
 
