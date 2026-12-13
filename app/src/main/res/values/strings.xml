@@ -1,0 +1,272 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ClashDev</string>
+
+    <!-- Closed error codes (SPEC §28.2, §30.3) -->
+    <string name="err_bad_params">Invalid command parameters</string>
+    <string name="err_unknown_cmd">Unknown command</string>
+    <string name="err_not_found">Target not found</string>
+    <string name="err_terrain">Can\'t build here</string>
+    <string name="err_overlap">Space is occupied</string>
+    <string name="err_limit">Limit reached for this Town Hall level</string>
+    <string name="err_needs_quarry">Must be placed beside stone quarry rocks</string>
+    <string name="err_needs_coast">Must be placed on coastline beside water</string>
+    <string name="err_not_placeable">Cannot be placed manually</string>
+    <string name="err_busy">Building is currently busy</string>
+    <string name="err_insufficient">Not enough resources</string>
+    <string name="err_queue_full">Build queue is full</string>
+    <string name="err_th_required">Requires higher Town Hall level</string>
+    <string name="err_th_busy">Town Hall is already upgrading</string>
+    <string name="err_max_level">Already at maximum level</string>
+    <string name="err_no_free_builder">No idle builder available</string>
+    <string name="err_no_slot">No worker slot available</string>
+    <string name="err_housing">Not enough army housing</string>
+    <string name="err_locked">Locked</string>
+    <string name="err_wrong_state">Action unavailable in current state</string>
+    <string name="err_cooldown">Action is on cooldown</string>
+    <string name="err_snapshot_invalid">Invalid base snapshot</string>
+    <string name="err_save_too_new">Save file requires a newer version of ClashDev</string>
+    <string name="err_save_corrupt">Save file is corrupted</string>
+    <string name="err_internal">Unexpected engine error</string>
+
+    <!-- Core HUD & Battle / LAN / OTA strings (SPEC §30.3) -->
+    <string name="raid_ready">Raid Ready!</string>
+    <string name="boss_wave">Boss Wave!</string>
+    <string name="welcome_back">Welcome Back, %1$s!</string>
+    <string name="battle_victory">Victory!</string>
+    <string name="battle_defeat">Defeat</string>
+    <string name="battle_retreat">Retreat</string>
+    <string name="lan_version_mismatch">Both players need the same game data version.</string>
+    <string name="lan_unconfirmed">Result couldn\'t be confirmed.</string>
+    <string name="lan_permission_rationale">ClashDev needs local network access to find nearby players.</string>
+    <string name="update_available">Update available</string>
+    <string name="save_corrupt_title">Save file problem</string>
+    <string name="paused">Paused</string>
+    <string name="resume">Resume</string>
+    <string name="finish_x_gold">Finish (%1$d Gold)</string>
+    <string name="slots_fmt">Slots: %1$d/%2$d</string>
+    <string name="builders_fmt">Builders: %1$d/%2$d</string>
+
+    <!-- Phase B HUD, Onboarding & Drawers -->
+    <string name="th_level_fmt">TH Lv.%1$d</string>
+    <string name="queue_fmt">Queue: %1$d/%2$d</string>
+    <string name="raid_in_fmt">Raid in: %1$s</string>
+    <string name="rate_per_hour_fmt">+%1$d/hr</string>
+    <string name="level_fmt">Lv.%1$d</string>
+    <string name="level_arrow_fmt">Lv.%1$d -> Lv.%2$d</string>
+    <string name="used_limit_fmt">%1$d/%2$d</string>
+    <string name="hp_fmt">HP: %1$d / %2$d</string>
+    <string name="production_hr_fmt">Output: +%1$d / hr</string>
+    <string name="build_time_fmt">%1$ds</string>
+    <string name="speed_mult_fmt">%1$.2fx SPEED</string>
+
+    <string name="btn_edit_base">Edit Base</string>
+    <string name="btn_done_edit">Done</string>
+    <string name="btn_army">Army</string>
+    <string name="btn_build">Build</string>
+    <string name="btn_attack">Attack</string>
+    <string name="btn_settings">Settings</string>
+    <string name="btn_confirm">Confirm</string>
+    <string name="btn_cancel">Cancel</string>
+    <string name="btn_upgrade">Upgrade</string>
+    <string name="btn_rebuild">Rebuild</string>
+    <string name="btn_move">Move</string>
+    <string name="btn_add_builder">+ Add Builder</string>
+    <string name="btn_remove_builder">Remove</string>
+    <string name="btn_move_up">Move Up</string>
+    <string name="btn_cancel_active">Cancel (75%)</string>
+    <string name="btn_cancel_queued">Cancel (100%)</string>
+    <string name="btn_hire_worker">Hire Worker</string>
+    <string name="btn_assign_worker">Assign Existing</string>
+    <string name="btn_upgrade_worker">Upgrade</string>
+    <string name="btn_close">Close</string>
+    <string name="btn_ok">OK</string>
+    <string name="btn_restore_backup">Restore backup</string>
+    <string name="btn_new_village">New Village</string>
+    <string name="btn_found_village">FOUND VILLAGE</string>
+    <string name="btn_dice">Randomize</string>
+    <string name="btn_skip_tutorial">Skip Tutorial</string>
+
+    <string name="res_wood">Wood</string>
+    <string name="res_stone">Stone</string>
+    <string name="res_food">Food</string>
+    <string name="res_gold">Gold</string>
+
+    <string name="loading_title">ClashDev</string>
+    <string name="loading_step_config">Loading village configuration...</string>
+    <string name="loading_step_save">Verifying village save...</string>
+    <string name="loading_step_offline">Resolving offline progress...</string>
+    <string name="loading_step_renderer">Preparing isometric renderer...</string>
+    <string name="loading_tip_1">Place Woodcutters next to forest tiles for a +20% Wood bonus.</string>
+    <string name="loading_tip_2">Assign multiple builders to one project for faster construction.</string>
+    <string name="loading_tip_3">Rebuild the Ancient Gold Mine at Town Hall 2 to produce Gold.</string>
+
+    <string name="onboarding_title">WELCOME TO YOUR NEW VILLAGE!</string>
+    <string name="onboarding_chief_label">Chief Name (3-16 chars)</string>
+    <string name="onboarding_village_label">Village Name (3-20 chars)</string>
+    <string name="onboarding_crest_label">Banner Crest</string>
+    <string name="onboarding_lan_toggle">Enable Automatic Wi-Fi LAN Discovery</string>
+    <string name="onboarding_name_invalid">Chief name (3-16) and Village name (3-20) required</string>
+
+    <string name="drawer_active_projects">ACTIVE PROJECTS</string>
+    <string name="drawer_upcoming_queue">UPCOMING QUEUE</string>
+    <string name="drawer_no_active">No active constructions</string>
+    <string name="drawer_no_queued">No upcoming upgrades queued</string>
+    <string name="target_builders_fmt">Target Builders: %1$d</string>
+
+    <string name="tab_resource">Resource</string>
+    <string name="tab_military">Military</string>
+    <string name="tab_defense">Defense</string>
+    <string name="tab_walls">Walls</string>
+    <string name="tab_other">Other</string>
+
+    <string name="placement_wall_line_hint">Tap or drag tiles to add wall line (%1$d selected)</string>
+    <string name="placement_building_hint">Tap map to position %1$s</string>
+    <string name="move_building_hint">Tap valid map tile to move %1$s</string>
+    <string name="phase_later_notice">Available in upcoming battle &amp; LAN phases</string>
+    <string name="press_back_again_to_exit">Press back again to exit</string>
+    <string name="save_corrupt_desc">Your main save could not be verified. You can restore the backup or start a new village.</string>
+
+    <string name="welcome_back_subtitle">Your village kept working while you were away (%1$s).</string>
+    <string name="welcome_back_resources">Resources Gained</string>
+    <string name="welcome_back_finished_fmt">Projects Completed: %1$d</string>
+    <string name="welcome_back_workers_fmt">Workers Upgraded: %1$d</string>
+
+    <string name="workers_section">WORKERS (%1$d/%2$d)</string>
+    <string name="workers_empty">No worker assigned</string>
+    <string name="worker_upgrading_fmt">Upgrading (%1$ds)</string>
+    <string name="builders_assigned_fmt">Builders: %1$s</string>
+
+    <string name="settings_title">Settings</string>
+    <string name="settings_sfx">SFX Volume</string>
+    <string name="settings_music">Music Volume</string>
+    <string name="settings_haptics">Haptic Feedback</string>
+    <string name="settings_colorblind">Colorblind Mode</string>
+    <string name="settings_text_scale">Text Scale</string>
+    <string name="settings_lan">LAN Discovery</string>
+    <string name="settings_auto_update">Auto Update Check</string>
+
+    <string name="crest_shield_01">Shield</string>
+    <string name="crest_axe_01">Axe</string>
+    <string name="crest_crown_01">Crown</string>
+    <string name="crest_wolf_01">Wolf</string>
+    <string name="crest_tower_01">Tower</string>
+    <string name="crest_flame_01">Flame</string>
+
+    <!-- Worker names -->
+    <string name="name_farmer">Farmer</string>
+    <string name="name_fisherman">Fisherman</string>
+    <string name="name_gold_miner">Gold Miner</string>
+
+    <!-- Building names & descriptions -->
+    <string name="name_town_hall">Town Hall</string>
+    <string name="desc_town_hall">Heart of the village. Upgrading unlocks higher building caps and queue slots.</string>
+    <string name="name_builder_hut">Builder Hut</string>
+    <string name="desc_builder_hut">Unlocks an additional Builder to accelerate construction projects.</string>
+    <string name="name_wall">Wall</string>
+    <string name="desc_wall">Defensive 1x1 barrier that funnels enemy raiders.</string>
+    <string name="name_barracks">Barracks</string>
+    <string name="desc_barracks">Provides army housing and trains combat troops.</string>
+    <string name="name_farm">Farm</string>
+    <string name="desc_farm">Produces Food continuously when operated by an assigned Farmer.</string>
+    <string name="name_fishing_port">Fishing Port</string>
+    <string name="desc_fishing_port">Coastline Food generator operated by an assigned Fisherman.</string>
+    <string name="name_woodcutter">Woodcutter</string>
+    <string name="desc_woodcutter">Gathers Wood. Gains +20% output when adjacent to Forest tiles.</string>
+    <string name="name_miner">Stone Miner</string>
+    <string name="desc_miner">Extracts Stone. Must be placed adjacent to Quarry Rock nodes.</string>
+    <string name="name_ancient_gold_mine">Ancient Gold Mine</string>
+    <string name="desc_ancient_gold_mine">Ruined landmark rebuildable at Town Hall 2 to employ Gold Miners.</string>
+    <string name="name_archer_tower">Archer Tower</string>
+    <string name="desc_archer_tower">Fast-firing defense targeting all units.</string>
+    <string name="name_cannon">Cannon</string>
+    <string name="desc_cannon">Heavy ground defense with armor penetration.</string>
+    <string name="name_mortar">Mortar</string>
+    <string name="desc_mortar">Long-range splash artillery with an inner blind spot.</string>
+    <string name="name_hut">Raider Hut</string>
+    <string name="desc_hut">Enemy camp structure.</string>
+    <string name="name_command_tent">Command Tent</string>
+    <string name="desc_command_tent">Primary command structure in campaign outposts.</string>
+    <string name="name_fortress_tent">Fortress Tent</string>
+    <string name="desc_fortress_tent">Fortified command structure in boss campaign stages.</string>
+
+    <!-- Unit names & descriptions (SPEC §30.3) -->
+    <string name="name_hero">Hero Commander</string>
+    <string name="desc_hero">Village commander with active Rally aura.</string>
+    <string name="name_swordsman">Swordsman</string>
+    <string name="desc_swordsman">Balanced frontline melee infantry.</string>
+    <string name="name_spearman">Spearman</string>
+    <string name="desc_spearman">Reach infantry with bonus damage vs. cavalry.</string>
+    <string name="name_archer">Archer</string>
+    <string name="desc_archer">Fast-firing ranged unit.</string>
+    <string name="name_spartan">Spartan</string>
+    <string name="desc_spartan">Shielded anti-cavalry tank blocking frontal ranged fire.</string>
+    <string name="name_crossbowman">Crossbowman</string>
+    <string name="desc_crossbowman">Heavy ranged unit with armor-piercing bolts.</string>
+    <string name="name_light_cavalry">Light Cavalry</string>
+    <string name="desc_light_cavalry">Fast flanker prioritizing enemy ranged units.</string>
+    <string name="name_knight">Knight</string>
+    <string name="desc_knight">Heavily armored elite infantry.</string>
+    <string name="name_heavy_cavalry">Heavy Cavalry</string>
+    <string name="desc_heavy_cavalry">High-HP shock cavalry.</string>
+
+    <!-- Monster names & descriptions -->
+    <string name="name_goblin_raider">Goblin Raider</string>
+    <string name="desc_goblin_raider">Fast swarm raider targeting resources and troops.</string>
+    <string name="name_goblin_slinger">Goblin Slinger</string>
+    <string name="desc_goblin_slinger">Ranged swarm attacker.</string>
+    <string name="name_dire_wolf">Dire Wolf</string>
+    <string name="desc_dire_wolf">Swift beast flanking ranged defenders.</string>
+    <string name="name_orc_brute">Orc Brute</string>
+    <string name="desc_orc_brute">Heavily armored frontline tank.</string>
+    <string name="name_siege_troll">Siege Troll</string>
+    <string name="desc_siege_troll">Wall-crushing boss with cleave and enrage.</string>
+    <string name="name_armored_siege_troll">Armored Siege Troll</string>
+    <string name="desc_armored_siege_troll">Plated siege boss.</string>
+    <string name="name_flame_siege_troll">Flame Siege Troll</string>
+    <string name="desc_flame_siege_troll">Fiery boss inflicting AoE burn.</string>
+    <string name="name_siege_titan">Siege Titan</string>
+    <string name="desc_siege_titan">Overlord boss with periodic ground slam.</string>
+
+    <!-- Campaign levels 1-20 -->
+    <string name="name_level_1">Broken Palisade</string>
+    <string name="desc_level_1">Act I Outpost</string>
+    <string name="name_level_2">Forest Ambush</string>
+    <string name="desc_level_2">Act I Outpost</string>
+    <string name="name_level_3">Stone Quarry Camp</string>
+    <string name="desc_level_3">Act I Outpost</string>
+    <string name="name_level_4">Wolf Den Hollow</string>
+    <string name="desc_level_4">Act I Outpost</string>
+    <string name="name_level_5">BOSS: Skullcrusher\'s Gate</string>
+    <string name="desc_level_5">Act I Boss</string>
+    <string name="name_level_6">Gunpowder Ridge</string>
+    <string name="desc_level_6">Act II Foothills</string>
+    <string name="name_level_7">Brute Barricade</string>
+    <string name="desc_level_7">Act II Foothills</string>
+    <string name="name_level_8">Twin Cannon Pass</string>
+    <string name="desc_level_8">Act II Foothills</string>
+    <string name="name_level_9">Slinger\'s Perch</string>
+    <string name="desc_level_9">Act II Foothills</string>
+    <string name="name_level_10">BOSS: Ironjaw\'s Bastion</string>
+    <string name="desc_level_10">Act II Boss</string>
+    <string name="name_level_11">Crater Valley</string>
+    <string name="desc_level_11">Act III Badlands</string>
+    <string name="name_level_12">Crossfire Canyon</string>
+    <string name="desc_level_12">Act III Badlands</string>
+    <string name="name_level_13">Warg Pack Stronghold</string>
+    <string name="desc_level_13">Act III Badlands</string>
+    <string name="name_level_14">Artillery Fortress</string>
+    <string name="desc_level_14">Act III Badlands</string>
+    <string name="name_level_15">BOSS: Magma Chieftain</string>
+    <string name="desc_level_15">Act III Boss</string>
+    <string name="name_level_16">Obsidian Gatehouse</string>
+    <string name="desc_level_16">Act IV Throne</string>
+    <string name="name_level_17">The Gauntlet</string>
+    <string name="desc_level_17">Act IV Throne</string>
+    <string name="name_level_18">Dreadspire Keep</string>
+    <string name="desc_level_18">Act IV Throne</string>
+    <string name="name_level_19">Royal Guard Sanctum</string>
+    <string name="desc_level_19">Act IV Throne</string>
+    <string name="name_level_20">FINAL BOSS: Obsidian Overlord</string>
+    <string name="desc_level_20">Act IV Final Boss</string>
+</resources>
