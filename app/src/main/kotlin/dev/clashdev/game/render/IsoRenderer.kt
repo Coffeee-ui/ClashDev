@@ -77,7 +77,7 @@ class IsoRenderer(
 
         val nowMs = SystemClock.elapsedRealtime()
         batch.begin(camera.viewportWidth, camera.viewportHeight)
-        sprites.drawPass1Terrain(batch, camera, overlayRef.get(), selectedEntity)
+        sprites.drawPass1Terrain(batch, camera, overlayRef.get(), selectedEntity, sortedEntities)
         for (entity in sortedEntities) {
             sprites.drawPass2Entity(batch, camera, entity, nowMs)
         }

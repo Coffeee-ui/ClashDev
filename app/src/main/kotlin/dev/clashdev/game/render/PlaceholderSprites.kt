@@ -46,6 +46,7 @@ class PlaceholderSprites {
         cam: Camera2D,
         overlay: PlacementOverlay,
         selectedEntity: RenderEntity?,
+        entities: List<RenderEntity> = emptyList(),
     ) {
         if (!terrainBuilt) return
         for (y in 0 until 40) {
@@ -108,15 +109,43 @@ class PlaceholderSprites {
                 )
             }
         }
+
+        // Destroyed building rubble decals (Pass 1 per DESIGN §7 & §11)
+        for (e in entities) {
+            if (e.kind == 1 && (e.flags and 4) != 0 && e.typeId != 9) {
+                drawIsoDiamond(
+                    batch,
+                    cam,
+                    e.xMt / 1000f,
+                    e.yMt / 1000f,
+                    e.wTiles.toFloat(),
+                    e.hTiles.toFloat(),
+                    0.30f,
+                    0.27f,
+                    0.25f,
+                    0.92f,
+                )
+            }
+        }
     }
 
     fun drawPass2Entity(batch: SpriteBatch, cam: Camera2D, e: RenderEntity, nowMs: Long) {
         val tx = e.xMt / 1000f
         val ty = e.yMt / 1000f
-        if (e.kind == 1) {
-            drawBuildingPrism(batch, cam, e, tx, ty, nowMs)
-        } else if (e.kind == 2) {
-            drawCivilian(batch, cam, e, tx, ty, nowMs)
+        when (e.kind) {
+            1 -> {
+                if ((e.flags and 4) == 0 || e.typeId == 9) {
+                    drawBuildingPrism(batch, cam, e, tx, ty, nowMs)
+                }
+            }
+            2 -> {
+                if (e.typeId >= 101) {
+                    drawCivilian(batch, cam, e, tx, ty, nowMs)
+                } else {
+                    drawCombatUnit(batch, cam, e, tx, ty, nowMs)
+                }
+            }
+            3 -> drawMonster(batch, cam, e, tx, ty, nowMs)
         }
     }
 
@@ -129,12 +158,55 @@ class PlaceholderSprites {
                 val cy = cam.worldToScreenY(Camera2D.tileToWorldY(e.xMt / 1000f + e.wTiles * 0.5f, e.yMt / 1000f + e.hTiles * 0.5f)) - 14f * cam.zoom
                 val off = (phase - 1.5f) * 6f * cam.zoom
                 batch.drawRect(cx + off, cy - phase * 3f * cam.zoom, 4f * cam.zoom, 4f * cam.zoom, 0.96f, 0.72f, 0.18f, 0.9f)
+            } else if (e.kind == 1 && (e.flags and 4) == 0 && e.hpBp in 1..5000) {
+                // Damaged building smoke (DESIGN §11)
+                val cx = cam.worldToScreenX(Camera2D.tileToWorldX(e.xMt / 1000f + e.wTiles * 0.5f, e.yMt / 1000f + e.hTiles * 0.5f))
+                val cy = cam.worldToScreenY(Camera2D.tileToWorldY(e.xMt / 1000f + e.wTiles * 0.5f, e.yMt / 1000f + e.hTiles * 0.5f)) - (16f + phase * 4f) * cam.zoom
+                batch.drawRect(cx - 4f * cam.zoom, cy, 8f * cam.zoom, 8f * cam.zoom, 0.55f, 0.58f, 0.62f, 0.55f)
             } else if (e.kind == 1 && e.typeId == 9 && e.state == 0) {
                 // Active Ancient Gold Mine glint
                 val cx = cam.worldToScreenX(Camera2D.tileToWorldX(e.xMt / 1000f + 2f, e.yMt / 1000f + 2f))
                 val cy = cam.worldToScreenY(Camera2D.tileToWorldY(e.xMt / 1000f + 2f, e.yMt / 1000f + 2f)) - 22f * cam.zoom
                 val alpha = 0.4f + 0.5f * ((phase % 2).toFloat())
                 batch.drawRect(cx - 3f * cam.zoom, cy, 5f * cam.zoom, 5f * cam.zoom, 0.96f, 0.85f, 0.25f, alpha)
+            } else if (e.kind == 4) {
+                // Projectile (SPEC §30.7, DESIGN §7)
+                val sx = cam.worldToScreenX(Camera2D.tileToWorldX(e.xMt / 1000f, e.yMt / 1000f))
+                val sy = cam.worldToScreenY(Camera2D.tileToWorldY(e.xMt / 1000f, e.yMt / 1000f))
+                val isMortar = e.state == 1 || e.typeId == 5
+                val arcLift = if (isMortar) 18f * cam.zoom else 6f * cam.zoom
+                val sz = (if (isMortar) 7f else if (e.typeId == 4) 6f else 4f) * cam.zoom
+                val (pr, pg, pb) = when (e.typeId) {
+                    4 -> Triple(0.25f, 0.28f, 0.32f) // Cannonball
+                    5 -> Triple(0.95f, 0.45f, 0.16f) // Mortar shell
+                    2 -> Triple(0.75f, 0.88f, 0.96f) // Bolt
+                    else -> Triple(0.96f, 0.86f, 0.45f) // Arrow/stone
+                }
+                if (isMortar) {
+                    batch.drawRect(sx - sz * 0.4f, sy - sz * 0.2f, sz * 0.8f, sz * 0.4f, 0f, 0f, 0f, 0.30f)
+                }
+                batch.drawRect(sx - sz * 0.5f, sy - arcLift - sz * 0.5f, sz, sz, pr, pg, pb, 1f)
+            } else if (e.kind == 5) {
+                // Combat FX (shield block, hit splinter, boss cleave, hero rally aura)
+                val sx = cam.worldToScreenX(Camera2D.tileToWorldX(e.xMt / 1000f, e.yMt / 1000f))
+                val sy = cam.worldToScreenY(Camera2D.tileToWorldY(e.xMt / 1000f, e.yMt / 1000f))
+                when (e.typeId) {
+                    1 -> {
+                        val s = 12f * cam.zoom
+                        batch.drawRect(sx - s * 0.5f, sy - s * 1.1f, s, s, 0.11f, 0.78f, 0.86f, 0.85f)
+                    }
+                    3 -> {
+                        val rad = 36f * cam.zoom
+                        batch.drawRect(sx - rad, sy - rad * 0.5f, rad * 2f, rad, 0.85f, 0.26f, 0.26f, 0.30f)
+                    }
+                    4 -> {
+                        drawIsoDiamond(batch, cam, e.xMt / 1000f - 3f, e.yMt / 1000f - 3f, 6f, 6f, 0.96f, 0.72f, 0.18f, 0.22f)
+                    }
+                    else -> {
+                        val s = 7f * cam.zoom
+                        batch.drawRect(sx - s * 0.5f, sy - s, s, s, 0.96f, 0.85f, 0.45f, 0.85f)
+                    }
+                }
             }
         }
     }
@@ -148,7 +220,7 @@ class PlaceholderSprites {
     ) {
         for (e in entities) {
             val isSelected = (selectedId != null && e.id == selectedId) || ((e.flags and 1) != 0)
-            if (e.kind == 1 && (e.hpBp < 10000 || isSelected) && e.state != 3) {
+            if (e.kind == 1 && (e.hpBp < 10000 || isSelected) && (e.flags and 4) == 0 && e.state != 3) {
                 val tx = e.xMt / 1000f + e.wTiles * 0.5f
                 val ty = e.yMt / 1000f + e.hTiles * 0.5f
                 val sx = cam.worldToScreenX(Camera2D.tileToWorldX(tx, ty))
@@ -156,12 +228,36 @@ class PlaceholderSprites {
                     (12f * max(e.wTiles, e.hTiles) + 18f) * cam.zoom
                 val barW = 44f * cam.zoom
                 val barH = 5f * cam.zoom
-                batch.drawRect(sx - barW * 0.5f - 1f, sy - 1f, barW + 2f, barH + 2f, 0.06f, 0.08f, 0.11f, 0.9f)
-                val frac = (e.hpBp / 10000f).coerceIn(0f, 1f)
-                batch.drawRect(sx - barW * 0.5f, sy, barW * frac, barH, 0.18f, 0.62f, 0.36f, 1f)
-                if (colorblind && e.team != 0) {
-                    batch.drawRect(sx - barW * 0.5f, sy, barW * frac * 0.3f, barH, 0.96f, 0.96f, 0.96f, 0.65f)
-                }
+                drawHpBar(batch, sx, sy, barW, barH, e.hpBp, e.team == 0, colorblind)
+            } else if ((e.kind == 2 && e.typeId < 101 || e.kind == 3) && e.hpBp < 10000) {
+                val sx = cam.worldToScreenX(Camera2D.tileToWorldX(e.xMt / 1000f, e.yMt / 1000f))
+                val sy = cam.worldToScreenY(Camera2D.tileToWorldY(e.xMt / 1000f, e.yMt / 1000f)) - 28f * cam.zoom
+                val barW = 28f * cam.zoom
+                val barH = 4f * cam.zoom
+                drawHpBar(batch, sx, sy, barW, barH, e.hpBp, e.team == 0, colorblind)
+            }
+        }
+    }
+
+    private fun drawHpBar(
+        batch: SpriteBatch,
+        centerX: Float,
+        topY: Float,
+        barW: Float,
+        barH: Float,
+        hpBp: Int,
+        friendly: Boolean,
+        colorblind: Boolean,
+    ) {
+        batch.drawRect(centerX - barW * 0.5f - 1f, topY - 1f, barW + 2f, barH + 2f, 0.06f, 0.08f, 0.11f, 0.9f)
+        val frac = (hpBp / 10000f).coerceIn(0f, 1f)
+        val (r, g, b) = if (friendly) Triple(0.18f, 0.62f, 0.36f) else Triple(0.85f, 0.26f, 0.26f)
+        batch.drawRect(centerX - barW * 0.5f, topY, barW * frac, barH, r, g, b, 1f)
+        if (colorblind && !friendly && frac > 0f) {
+            val stripeW = (barW * frac * 0.22f).coerceAtLeast(2f)
+            batch.drawRect(centerX - barW * 0.5f, topY, stripeW, barH, 0.96f, 0.96f, 0.96f, 0.78f)
+            if (barW * frac > stripeW * 2.5f) {
+                batch.drawRect(centerX - barW * 0.5f + stripeW * 2f, topY, stripeW, barH, 0.96f, 0.96f, 0.96f, 0.78f)
             }
         }
     }
@@ -181,12 +277,13 @@ class PlaceholderSprites {
 
         val isRuined = (e.flags and 4) != 0 || e.state == 3
         val isConstructing = (e.flags and 2) != 0 || e.state == 1 || e.state == 2
+        val recoilLift = if (e.anim == 1) 4f * cam.zoom else 0f
         val prismHeight = if (isRuined) {
             6f * cam.zoom
         } else if (e.typeId == 3) {
             14f * cam.zoom
         } else {
-            12f * max(e.wTiles, e.hTiles) * cam.zoom
+            (12f * max(e.wTiles, e.hTiles) * cam.zoom) - recoilLift
         }
 
         val (topR, topG, topB) = buildingColor(e.typeId, isRuined)
@@ -284,6 +381,83 @@ class PlaceholderSprites {
         batch.drawRect(sx - sz * 0.7f, sy - sz * 2.0f + bob, sz * 1.4f, sz * 1.7f, r, g, b, 1f)
         // Head
         batch.drawRect(sx - sz * 0.45f, sy - sz * 2.8f + bob, sz * 0.9f, sz * 0.85f, 0.96f, 0.85f, 0.72f, 1f)
+    }
+
+    private fun drawCombatUnit(
+        batch: SpriteBatch,
+        cam: Camera2D,
+        e: RenderEntity,
+        tx: Float,
+        ty: Float,
+        nowMs: Long,
+    ) {
+        val sx = cam.worldToScreenX(Camera2D.tileToWorldX(tx, ty))
+        val sy = cam.worldToScreenY(Camera2D.tileToWorldY(tx, ty))
+        val isHero = (e.flags and 8) != 0 || e.typeId == 1
+        val scale = if (isHero) 1.25f else 1.0f
+        val hopOffset = when (e.anim) {
+            2 -> -10f * cam.zoom // Mortar knockback hop (DESIGN §8)
+            1 -> sin((nowMs + e.id * 70L) / 90.0).toFloat() * 3.5f * cam.zoom
+            else -> sin((nowMs + e.id * 110L) / 160.0).toFloat() * 1.5f * cam.zoom
+        }
+        val sz = 8f * cam.zoom * scale
+        batch.drawRect(sx - sz, sy - sz * 0.35f, sz * 2f, sz * 0.75f, 0f, 0f, 0f, 0.28f)
+        if (isHero) {
+            batch.drawRect(sx - sz * 1.3f, sy - sz * 0.55f, sz * 2.6f, sz * 1.1f, 0.96f, 0.72f, 0.18f, 0.28f)
+        }
+        val (r, g, b) = if (isHero) {
+            Triple(0.96f, 0.72f, 0.18f)
+        } else if (e.team == 0) {
+            when (e.typeId) {
+                5, 3 -> Triple(0.24f, 0.52f, 0.88f) // Tanks (Spartan/Knight)
+                6, 7 -> Triple(0.18f, 0.72f, 0.45f) // Ranged (Archer/Xbow)
+                8, 9 -> Triple(0.20f, 0.75f, 0.85f) // Cavalry
+                else -> Triple(0.32f, 0.62f, 0.92f)
+            }
+        } else {
+            Triple(0.85f, 0.32f, 0.32f)
+        }
+        batch.drawRect(sx - sz * 0.85f, sy - sz * 2.1f + hopOffset, sz * 1.7f, sz * 1.8f, r, g, b, 1f)
+        // Level tier trim pip (Tier I slate, Tier II blue, Tier III gold)
+        val (tr, tg, tb) = when {
+            e.level >= 5 -> Triple(0.83f, 0.66f, 0.26f)
+            e.level >= 3 -> Triple(0.23f, 0.51f, 0.96f)
+            else -> Triple(0.58f, 0.64f, 0.72f)
+        }
+        batch.drawRect(sx - sz * 0.65f, sy - sz * 2.85f + hopOffset, sz * 1.3f, sz * 0.75f, tr, tg, tb, 1f)
+    }
+
+    private fun drawMonster(
+        batch: SpriteBatch,
+        cam: Camera2D,
+        e: RenderEntity,
+        tx: Float,
+        ty: Float,
+        nowMs: Long,
+    ) {
+        val sx = cam.worldToScreenX(Camera2D.tileToWorldX(tx, ty))
+        val sy = cam.worldToScreenY(Camera2D.tileToWorldY(tx, ty))
+        val isBoss = (e.flags and 16) != 0 || e.typeId >= 5
+        val scale = if (isBoss) 1.5f else if (e.typeId == 4) 1.2f else 0.95f
+        val hopOffset = when (e.anim) {
+            2 -> -10f * cam.zoom
+            1 -> sin((nowMs + e.id * 70L) / 90.0).toFloat() * 4.0f * cam.zoom
+            else -> sin((nowMs + e.id * 110L) / 160.0).toFloat() * 1.5f * cam.zoom
+        }
+        val sz = 8.5f * cam.zoom * scale
+        batch.drawRect(sx - sz, sy - sz * 0.35f, sz * 2f, sz * 0.75f, 0f, 0f, 0f, 0.28f)
+        val enraged = isBoss && e.hpBp < 3000
+        val (r, g, b) = when {
+            enraged -> Triple(0.95f, 0.22f, 0.22f)
+            isBoss -> Triple(0.58f, 0.20f, 0.52f)
+            e.typeId == 4 -> Triple(0.45f, 0.32f, 0.26f)
+            e.typeId == 3 -> Triple(0.48f, 0.44f, 0.48f)
+            else -> Triple(0.28f, 0.62f, 0.24f)
+        }
+        batch.drawRect(sx - sz * 0.85f, sy - sz * 2.1f + hopOffset, sz * 1.7f, sz * 1.8f, r, g, b, 1f)
+        if ((e.flags and 32) != 0) {
+            batch.drawRect(sx - sz * 0.5f, sy - sz * 2.5f + hopOffset, sz, sz * 0.5f, 0.96f, 0.52f, 0.14f, 0.9f)
+        }
     }
 
     private fun drawIsoDiamond(
