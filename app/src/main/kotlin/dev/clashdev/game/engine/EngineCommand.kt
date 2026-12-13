@@ -220,4 +220,65 @@ sealed class EngineCommand {
             put("completed", completed)
         }.toString()
     }
+
+    data class TrainUnit(val type: String, val count: Int) : EngineCommand() {
+        override fun toJsonString(): String = buildJsonObject {
+            put("cmd", "TRAIN_UNIT")
+            put("type", type)
+            put("count", count)
+        }.toString()
+    }
+
+    data class CancelTrain(val queueId: String) : EngineCommand() {
+        override fun toJsonString(): String = buildJsonObject {
+            put("cmd", "CANCEL_TRAIN")
+            put("queue_id", queueId)
+        }.toString()
+    }
+
+    data class TrainHeroGold(val gold: Long) : EngineCommand() {
+        override fun toJsonString(): String = buildJsonObject {
+            put("cmd", "TRAIN_HERO_GOLD")
+            put("gold", gold)
+        }.toString()
+    }
+
+    data object CallRaidEarly : EngineCommand() {
+        override fun toJsonString(): String = buildJsonObject {
+            put("cmd", "CALL_RAID_EARLY")
+        }.toString()
+    }
+
+    data object StartRaid : EngineCommand() {
+        override fun toJsonString(): String = buildJsonObject {
+            put("cmd", "START_RAID")
+        }.toString()
+    }
+
+    data class DeployUnit(val unitId: String, val xMt: Int, val yMt: Int) : EngineCommand() {
+        override fun toJsonString(): String = buildJsonObject {
+            put("cmd", "DEPLOY_UNIT")
+            put("unit_id", unitId)
+            put("x_mt", xMt)
+            put("y_mt", yMt)
+        }.toString()
+    }
+
+    data object UseHeroRally : EngineCommand() {
+        override fun toJsonString(): String = buildJsonObject {
+            put("cmd", "USE_HERO_RALLY")
+        }.toString()
+    }
+
+    data object Retreat : EngineCommand() {
+        override fun toJsonString(): String = buildJsonObject {
+            put("cmd", "RETREAT")
+        }.toString()
+    }
+
+    data object CommitBattle : EngineCommand() {
+        override fun toJsonString(): String = buildJsonObject {
+            put("cmd", "COMMIT_BATTLE")
+        }.toString()
+    }
 }

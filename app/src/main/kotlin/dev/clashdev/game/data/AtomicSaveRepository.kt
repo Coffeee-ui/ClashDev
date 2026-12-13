@@ -32,6 +32,8 @@ class AtomicSaveRepository(private val dir: File) {
     private val mainFile = File(dir, MAIN_FILE_NAME)
     private val bakFile = File(dir, BAK_FILE_NAME)
     private val tmpFile = File(dir, TMP_FILE_NAME)
+    private val checkpointFile = File(dir, CHECKPOINT_FILE_NAME)
+    private val checkpointTmpFile = File(dir, CHECKPOINT_TMP_FILE_NAME)
 
     fun read(): String? = when (val res = readDetailed()) {
         is SaveReadResult.Ok -> res.json
@@ -97,6 +99,31 @@ class AtomicSaveRepository(private val dir: File) {
         tmpFile.delete()
         mainFile.delete()
         bakFile.delete()
+        deleteBattleCheckpoint()
+    }
+
+    fun readBattleCheckpoint(): String? {
+        if (!checkpointFile.exists()) return null
+        val content = runCatching { checkpointFile.readText(StandardCharsets.UTF_8) }.getOrNull() ?: return null
+        val valid = runCatching { Json.parseToJsonElement(content).jsonObject.containsKey("battle_id") }.getOrDefault(false)
+        return if (valid) content else null
+    }
+
+    fun writeBattleCheckpoint(json: String) {
+        if (!dir.exists()) {
+            dir.mkdirs()
+        }
+        FileOutputStream(checkpointTmpFile).use { fos ->
+            fos.write(json.toByteArray(StandardCharsets.UTF_8))
+            fos.flush()
+            fos.fd.sync()
+        }
+        moveAtomicOrReplace(checkpointTmpFile, checkpointFile)
+    }
+
+    fun deleteBattleCheckpoint() {
+        checkpointTmpFile.delete()
+        checkpointFile.delete()
     }
 
     fun extractClockMeta(json: String): SaveClockMeta? {
@@ -125,6 +152,8 @@ class AtomicSaveRepository(private val dir: File) {
         const val MAIN_FILE_NAME = "player_save.json"
         const val BAK_FILE_NAME = "player_save.json.bak"
         const val TMP_FILE_NAME = "player_save.json.tmp"
+        const val CHECKPOINT_FILE_NAME = "battle_checkpoint.json"
+        const val CHECKPOINT_TMP_FILE_NAME = "battle_checkpoint.json.tmp"
         private val ZERO_64 = "0".repeat(64)
 
         fun isSaveValid(rawJson: String): Boolean {
