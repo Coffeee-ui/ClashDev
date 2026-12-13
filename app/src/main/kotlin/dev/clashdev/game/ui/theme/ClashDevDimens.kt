@@ -32,4 +32,8 @@ object ClashDevDimens {
     val splashProgressWidth = 280.dp
     val crestTileSize = 48.dp
     val resDotSize = 10.dp
+    val troopCardWidth = 64.dp
+    val troopCardHeight = 76.dp
+    val campaignNodeWidth = 112.dp
+    val campaignNodeHeight = 118.dp
 }

@@ -39,6 +39,7 @@ import dev.clashdev.game.ui.battle.BattleHudScreen
 import dev.clashdev.game.ui.battle.BattleResultModal
 import dev.clashdev.game.ui.battle.PausedBattleDialog
 import dev.clashdev.game.ui.battle.ResumeCheckpointDialog
+import dev.clashdev.game.ui.campaign.CampaignMapScreen
 import dev.clashdev.game.ui.components.errorStringRes
 import dev.clashdev.game.ui.loading.SplashLoaderScreen
 import dev.clashdev.game.ui.onboarding.ChiefRegistrationModal
@@ -82,6 +83,10 @@ class MainActivity : ComponentActivity() {
             val battleSpeed2x by engineHost.battleSpeed2x.collectAsState()
             val pendingCheckpoint by engineHost.pendingCheckpoint.collectAsState()
             val raidGraceSec by engineHost.raidGraceSec.collectAsState()
+            val campaignMap by engineHost.campaignMap.collectAsState()
+            val battleCards by engineHost.battleCards.collectAsState()
+            val selectedBattleCardKey by engineHost.selectedBattleCardKey.collectAsState()
+            val deployFeedback by engineHost.deployFeedback.collectAsState()
 
             val scope = rememberCoroutineScope()
             val context = LocalContext.current
@@ -92,6 +97,8 @@ class MainActivity : ComponentActivity() {
             var showQueueDrawer by remember { mutableStateOf(false) }
             var showBuildingInfo by remember { mutableStateOf(false) }
             var showArmyScreen by remember { mutableStateOf(false) }
+            var showCampaignMap by remember { mutableStateOf(false) }
+            var returnToCampaignOnCommit by remember { mutableStateOf(false) }
             var showSettings by remember { mutableStateOf(false) }
             var placementMode by remember { mutableStateOf<ActivePlacementMode>(ActivePlacementMode.None) }
             var registrationError by remember { mutableStateOf<String?>(null) }
@@ -99,6 +106,23 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(selectedBuilding, settings.colorblind) {
                 isoRenderer.colorblindMode = settings.colorblind
                 isoRenderer.selectedEntityNumericId = selectedBuilding?.id?.substringAfterLast('_')?.toIntOrNull()
+            }
+
+            LaunchedEffect(sessionMode) {
+                val isCampaign = sessionMode == GameSessionMode.CAMPAIGN
+                isoRenderer.campaignOpenGrassMode = isCampaign
+                isoRenderer.showDeployBand = isCampaign
+                if (isCampaign) {
+                    isoRenderer.camera.focusTile(20f, 20f)
+                    showCampaignMap = false
+                    returnToCampaignOnCommit = true
+                }
+            }
+
+            LaunchedEffect(deployFeedback) {
+                deployFeedback?.let { fb ->
+                    isoRenderer.pushDeployFeedback(fb.tx, fb.ty, fb.valid)
+                }
             }
 
             LaunchedEffect(placementMode) {
@@ -134,7 +158,7 @@ class MainActivity : ComponentActivity() {
                 this,
                 object : OnBackPressedCallback(true) {
                     override fun handleOnBackPressed() {
-                        if (sessionMode == GameSessionMode.RAID) {
+                        if (sessionMode == GameSessionMode.RAID || sessionMode == GameSessionMode.CAMPAIGN) {
                             if (battleResult == null) {
                                 engineHost.setBattlePaused(!battlePaused)
                             }
@@ -142,6 +166,7 @@ class MainActivity : ComponentActivity() {
                         }
                         when {
                             showSettings -> showSettings = false
+                            showCampaignMap -> showCampaignMap = false
                             showArmyScreen -> showArmyScreen = false
                             showQueueDrawer -> showQueueDrawer = false
                             showBuildingInfo -> showBuildingInfo = false
@@ -177,6 +202,7 @@ class MainActivity : ComponentActivity() {
                                 renderer = isoRenderer,
                                 onTapTile = { tx, ty ->
                                     scope.launch {
+                                        if (sessionMode != GameSessionMode.BASE) return@launch
                                         when (val pm = placementMode) {
                                             is ActivePlacementMode.PlacingBuilding -> {
                                                 if (pm.item.type == "wall") {
@@ -233,7 +259,17 @@ class MainActivity : ComponentActivity() {
                                 },
                                 isDragPlacementActive = {
                                     val pm = placementMode
-                                    pm is ActivePlacementMode.PlacingBuilding && pm.item.type == "wall"
+                                    sessionMode == GameSessionMode.BASE &&
+                                        pm is ActivePlacementMode.PlacingBuilding && pm.item.type == "wall"
+                                },
+                                isDeploymentActive = {
+                                    sessionMode == GameSessionMode.CAMPAIGN &&
+                                        battleHud?.canDeploy == true &&
+                                        !battlePaused &&
+                                        battleResult == null
+                                },
+                                onDeployTap = { tx, ty ->
+                                    engineHost.deploySelectedCardAtTile(tx, ty)
                                 },
                                 onDoubleTapTownHall = {
                                     scope.launch {
@@ -282,11 +318,15 @@ class MainActivity : ComponentActivity() {
                         BootState.Ready -> {
                             val errText = lastErrorCode?.let { getString(errorStringRes(it)) }
                             val activeBattleHud = battleHud
-                            if (sessionMode == GameSessionMode.RAID && activeBattleHud != null) {
+                            val inBattle = sessionMode == GameSessionMode.RAID || sessionMode == GameSessionMode.CAMPAIGN
+                            if (inBattle && activeBattleHud != null) {
                                 BattleHudScreen(
                                     battleHud = activeBattleHud,
+                                    battleCards = battleCards,
+                                    selectedCardKey = selectedBattleCardKey,
                                     speed2x = battleSpeed2x,
                                     onToggleSpeed2x = { engineHost.toggleBattleSpeed2x() },
+                                    onSelectCard = { engineHost.selectBattleCard(it) },
                                     onHeroRally = {
                                         scope.launch { engineHost.execute(EngineCommand.UseHeroRally) }
                                     },
@@ -310,7 +350,13 @@ class MainActivity : ComponentActivity() {
                                     BattleResultModal(
                                         result = res,
                                         onContinue = {
-                                            scope.launch { engineHost.execute(EngineCommand.CommitBattle) }
+                                            val reopenCampaign = returnToCampaignOnCommit && res.mode == "campaign"
+                                            returnToCampaignOnCommit = false
+                                            engineHost.commitActiveBattle()
+                                            if (reopenCampaign) {
+                                                engineHost.refreshCampaignMap()
+                                                showCampaignMap = true
+                                            }
                                         },
                                     )
                                 }
@@ -411,6 +457,15 @@ class MainActivity : ComponentActivity() {
                                     raidGraceSec = raidGraceSec,
                                     onOpenArmy = {
                                         showArmyScreen = true
+                                        showCampaignMap = false
+                                        showBuildMenu = false
+                                        showQueueDrawer = false
+                                        showBuildingInfo = false
+                                    },
+                                    onOpenCampaign = {
+                                        engineHost.refreshCampaignMap()
+                                        showCampaignMap = true
+                                        showArmyScreen = false
                                         showBuildMenu = false
                                         showQueueDrawer = false
                                         showBuildingInfo = false
@@ -460,6 +515,17 @@ class MainActivity : ComponentActivity() {
                                             scope.launch { engineHost.execute(EngineCommand.UpgradeWorker(wid)) }
                                         },
                                         onClose = { showArmyScreen = false },
+                                    )
+                                }
+
+                                if (showCampaignMap) {
+                                    CampaignMapScreen(
+                                        campaignMap = campaignMap,
+                                        onStartBattle = { lvId ->
+                                            returnToCampaignOnCommit = true
+                                            engineHost.startCampaignBattle(lvId)
+                                        },
+                                        onClose = { showCampaignMap = false },
                                     )
                                 }
 

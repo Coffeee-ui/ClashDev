@@ -94,6 +94,7 @@ fun MainBaseScreen(
     onUpgradeWorker: (workerId: String) -> Unit,
     raidGraceSec: Int?,
     onOpenArmy: () -> Unit,
+    onOpenCampaign: () -> Unit,
     onCallRaidEarly: () -> Unit,
     onDefendNow: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -247,7 +248,7 @@ fun MainBaseScreen(
                 ThumbActionButton(
                     label = stringResource(R.string.btn_attack),
                     iconRes = R.drawable.ic_attack,
-                    onClick = onDeferredFeatureClick,
+                    onClick = onOpenCampaign,
                 )
             }
         }

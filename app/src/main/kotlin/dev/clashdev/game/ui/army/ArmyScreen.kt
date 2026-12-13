@@ -63,6 +63,8 @@ private data class TroopGroupUi(
     val healingCount: Int,
     val minHealSec: Int,
     val anyHealBlocked: Boolean,
+    val returningCount: Int,
+    val minReturnSec: Int,
 )
 
 /**
@@ -386,6 +388,7 @@ private fun VeteranRosterTab(
             .sortedWith(compareBy({ it.key.first }, { it.key.second }))
             .map { (key, list) ->
                 val healing = list.filter { it.state == "healing" }
+                val returning = list.filter { it.state == "returning" }
                 val avgXp = if (list.isNotEmpty()) list.sumOf { it.xp } / list.size else 0L
                 val first = list.first()
                 TroopGroupUi(
@@ -399,6 +402,8 @@ private fun VeteranRosterTab(
                     healingCount = healing.size,
                     minHealSec = healing.minOfOrNull { it.healRemainingSec } ?: 0,
                     anyHealBlocked = healing.any { it.healBlocked },
+                    returningCount = returning.size,
+                    minReturnSec = returning.minOfOrNull { it.healRemainingSec } ?: 0,
                 )
             }
     }
@@ -484,6 +489,13 @@ private fun VeteranRosterTab(
                                 style = ClashDevTheme.typography.microBadge,
                                 color = ClashDevColors.accentXp,
                             )
+                            if (g.returningCount > 0) {
+                                Text(
+                                    text = stringResource(R.string.returning_fmt, formatDurationSec(g.minReturnSec)),
+                                    style = ClashDevTheme.typography.microBadge,
+                                    color = ClashDevColors.accentPrimary,
+                                )
+                            }
                             if (g.healingCount > 0) {
                                 Text(
                                     text = if (g.anyHealBlocked) {

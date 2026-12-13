@@ -13,25 +13,32 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import dev.clashdev.game.R
 import dev.clashdev.game.engine.BattleCheckpointData
 import dev.clashdev.game.engine.BattleHudUiState
 import dev.clashdev.game.engine.BattleResultUiState
+import dev.clashdev.game.engine.BattleTroopCardUi
+import dev.clashdev.game.ui.components.BattleTroopCard
 import dev.clashdev.game.ui.components.CostSummaryRow
 import dev.clashdev.game.ui.components.SmallActionPill
+import dev.clashdev.game.ui.components.StarRatingRow
 import dev.clashdev.game.ui.components.StatusBadgePill
 import dev.clashdev.game.ui.components.TactilePrimaryButton
 import dev.clashdev.game.ui.components.ThumbActionButton
+import dev.clashdev.game.ui.components.campaignLevelNameRes
 import dev.clashdev.game.ui.components.formatDurationSec
 import dev.clashdev.game.ui.components.unitNameRes
 import dev.clashdev.game.ui.theme.ClashDevColors
@@ -45,13 +52,17 @@ import dev.clashdev.game.ui.theme.ClashDevTheme
 @Composable
 fun BattleHudScreen(
     battleHud: BattleHudUiState,
+    battleCards: List<BattleTroopCardUi>,
+    selectedCardKey: String?,
     speed2x: Boolean,
     onToggleSpeed2x: () -> Unit,
+    onSelectCard: (String) -> Unit,
     onHeroRally: () -> Unit,
     onPause: () -> Unit,
     onRetreat: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val isCampaign = battleHud.mode == "campaign"
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -70,16 +81,33 @@ fun BattleHudScreen(
                     horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.sm),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    StatusBadgePill(
-                        text = stringResource(R.string.wave_title_fmt, battleHud.waveNumber),
-                        borderColor = ClashDevColors.borderGold,
-                    )
-                    if (battleHud.isBossWave) {
+                    if (isCampaign && battleHud.levelId > 0) {
                         StatusBadgePill(
-                            text = stringResource(R.string.boss_wave),
-                            borderColor = ClashDevColors.accentDanger,
-                            textColor = ClashDevColors.accentDanger,
+                            text = stringResource(campaignLevelNameRes(battleHud.levelId)),
+                            borderColor = ClashDevColors.borderGold,
                         )
+                        Surface(
+                            shape = ClashDevShapes.pill,
+                            color = ClashDevColors.surfacePanelTranslucent,
+                            border = BorderStroke(ClashDevDimens.strokeThin, ClashDevColors.borderGold),
+                        ) {
+                            StarRatingRow(
+                                stars = battleHud.stars,
+                                modifier = Modifier.padding(horizontal = ClashDevDimens.sm, vertical = ClashDevDimens.xs),
+                            )
+                        }
+                    } else {
+                        StatusBadgePill(
+                            text = stringResource(R.string.wave_title_fmt, battleHud.waveNumber),
+                            borderColor = ClashDevColors.borderGold,
+                        )
+                        if (battleHud.isBossWave) {
+                            StatusBadgePill(
+                                text = stringResource(R.string.boss_wave),
+                                borderColor = ClashDevColors.accentDanger,
+                                textColor = ClashDevColors.accentDanger,
+                            )
+                        }
                     }
                     StatusBadgePill(
                         text = stringResource(R.string.destruction_fmt, battleHud.destructionPct),
@@ -139,6 +167,38 @@ fun BattleHudScreen(
             onClick = onHeroRally,
             modifier = Modifier.align(Alignment.BottomStart),
         )
+
+        if (battleHud.canDeploy && battleCards.isNotEmpty()) {
+            val totalRemaining = battleCards.sumOf { it.remaining }
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = ClashDevDimens.thumbButtonSize + ClashDevDimens.lg),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(ClashDevDimens.xs),
+            ) {
+                if (!battleHud.timerStarted && totalRemaining > 0) {
+                    StatusBadgePill(
+                        text = stringResource(R.string.deploy_hint, totalRemaining),
+                        borderColor = ClashDevColors.accentDanger,
+                        textColor = ClashDevColors.textPrimary,
+                    )
+                }
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.sm),
+                    verticalAlignment = Alignment.Bottom,
+                    modifier = Modifier.padding(top = ClashDevDimens.sm),
+                ) {
+                    items(battleCards, key = { it.key }) { card ->
+                        BattleTroopCard(
+                            card = card,
+                            selected = card.key == selectedCardKey,
+                            onClick = { onSelectCard(card.key) },
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -215,11 +275,19 @@ fun ResumeCheckpointDialog(
                     color = ClashDevColors.accentGold,
                 )
                 Text(
-                    text = stringResource(
-                        R.string.battle_resume_desc,
-                        checkpoint.waveNumber,
-                        checkpoint.checkpointTick,
-                    ),
+                    text = if (checkpoint.mode == "campaign") {
+                        stringResource(
+                            R.string.campaign_resume_desc,
+                            checkpoint.levelId,
+                            checkpoint.checkpointTick,
+                        )
+                    } else {
+                        stringResource(
+                            R.string.battle_resume_desc,
+                            checkpoint.waveNumber,
+                            checkpoint.checkpointTick,
+                        )
+                    },
                     style = ClashDevTheme.typography.bodyRegular,
                     color = ClashDevColors.textSecondary,
                 )
@@ -280,14 +348,43 @@ fun BattleResultModal(
                         style = ClashDevTheme.typography.displayTitle,
                         color = titleColor,
                     )
-                    Text(
-                        text = stringResource(R.string.wave_title_fmt, result.waveNumber),
-                        style = ClashDevTheme.typography.hudCounter,
-                        color = ClashDevColors.accentGold,
-                    )
+                    if (result.mode == "campaign" && result.levelId > 0) {
+                        StarRatingRow(stars = result.stars)
+                    } else {
+                        Text(
+                            text = stringResource(R.string.wave_title_fmt, result.waveNumber),
+                            style = ClashDevTheme.typography.hudCounter,
+                            color = ClashDevColors.accentGold,
+                        )
+                    }
                 }
 
-                if (result.outcome == "victory") {
+                if (result.mode == "campaign") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.result_claimed_pct_fmt, result.lootClaimedPct),
+                            style = ClashDevTheme.typography.microBadge,
+                            color = ClashDevColors.textSecondary,
+                        )
+                        if (result.isReplay) {
+                            Text(
+                                text = stringResource(R.string.result_replay_badge, result.fatigueBp / 100),
+                                style = ClashDevTheme.typography.microBadge,
+                                color = ClashDevColors.accentAmber,
+                            )
+                        }
+                    }
+                    Text(
+                        text = stringResource(R.string.result_loot_gained),
+                        style = ClashDevTheme.typography.sectionHeader,
+                        color = ClashDevColors.accentGold,
+                    )
+                    CostSummaryRow(cost = result.lootGained)
+                } else if (result.outcome == "victory") {
                     Text(
                         text = stringResource(R.string.result_loot_gained),
                         style = ClashDevTheme.typography.sectionHeader,
@@ -321,36 +418,78 @@ fun BattleResultModal(
                                 color = ClashDevColors.surfaceCard,
                                 border = BorderStroke(ClashDevDimens.strokeThin, ClashDevColors.borderDefault),
                             ) {
-                                Row(
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = ClashDevDimens.md, vertical = ClashDevDimens.sm),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
+                                    verticalArrangement = Arrangement.spacedBy(ClashDevDimens.xs),
                                 ) {
-                                    Text(
-                                        text = "${stringResource(unitNameRes(fate.type))} ${stringResource(R.string.level_fmt, fate.finalLevel)}",
-                                        style = ClashDevTheme.typography.bodyRegular,
-                                    )
-                                    Row(horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.sm)) {
-                                        if (fate.finalLevel > fate.startLevel) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = "${stringResource(unitNameRes(fate.type))} ${stringResource(R.string.level_fmt, fate.finalLevel)}",
+                                            style = ClashDevTheme.typography.bodyRegular,
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.sm)) {
+                                            if (fate.finalLevel > fate.startLevel) {
+                                                Text(
+                                                    text = stringResource(R.string.unit_leveled_up_fmt, fate.startLevel, fate.finalLevel),
+                                                    style = ClashDevTheme.typography.microBadge,
+                                                    color = ClashDevColors.accentGold,
+                                                )
+                                            }
+                                            val statusRes = when {
+                                                fate.permanentlyLost -> R.string.unit_fallen
+                                                !fate.survived -> R.string.unit_ko_reviving
+                                                fate.returning -> R.string.unit_returning_30s
+                                                else -> R.string.unit_survived
+                                            }
+                                            val statusColor = when {
+                                                fate.permanentlyLost -> ClashDevColors.accentDanger
+                                                !fate.survived -> ClashDevColors.accentAmber
+                                                else -> ClashDevColors.accentPrimary
+                                            }
                                             Text(
-                                                text = stringResource(R.string.unit_leveled_up_fmt, fate.startLevel, fate.finalLevel),
+                                                text = stringResource(statusRes),
                                                 style = ClashDevTheme.typography.microBadge,
-                                                color = ClashDevColors.accentGold,
+                                                color = statusColor,
+                                            )
+                                        }
+                                    }
+                                    val xpDenom = fate.nextLevelXp.coerceAtLeast(1L).toFloat()
+                                    val xpFrac = (fate.finalXp.toFloat() / xpDenom).coerceIn(0f, 1f)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.sm),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(ClashDevDimens.progressHeight)
+                                                .clip(ClashDevShapes.pill)
+                                                .background(ClashDevColors.surfacePanel),
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth(xpFrac)
+                                                    .height(ClashDevDimens.progressHeight)
+                                                    .clip(ClashDevShapes.pill)
+                                                    .background(ClashDevColors.accentXp),
                                             )
                                         }
                                         Text(
-                                            text = stringResource(R.string.unit_xp_gain_fmt, fate.xpGained.toInt()),
-                                            style = ClashDevTheme.typography.microBadge,
-                                            color = ClashDevColors.accentXp,
-                                        )
-                                        Text(
                                             text = stringResource(
-                                                if (fate.survived) R.string.unit_survived else R.string.unit_ko_reviving,
+                                                R.string.xp_bar_fmt,
+                                                fate.finalXp.toInt(),
+                                                fate.nextLevelXp.toInt(),
+                                                fate.xpGained.toInt(),
                                             ),
                                             style = ClashDevTheme.typography.microBadge,
-                                            color = if (fate.survived) ClashDevColors.accentPrimary else ClashDevColors.accentAmber,
+                                            color = ClashDevColors.accentXp,
                                         )
                                     }
                                 }

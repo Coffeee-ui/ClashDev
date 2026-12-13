@@ -156,6 +156,7 @@
     <string name="veteran_squad_header">VETERAN SQUAD ROSTER</string>
     <string name="veteran_empty">No stationed troops yet</string>
     <string name="healing_fmt">HEALING (%1$s)</string>
+    <string name="returning_fmt">RETURNING (%1$s)</string>
     <string name="heal_blocked_food">Waiting for Food</string>
     <string name="btn_train_x1">+1</string>
     <string name="btn_train_x5">+5</string>
@@ -183,6 +184,34 @@
     <string name="unit_ko_reviving">KO (Reviving)</string>
     <string name="unit_survived">Survived</string>
     <string name="workers_tab_hint">Manage Farmers, Fishermen, and Gold Miners from their buildings or below.</string>
+
+    <!-- Phase D Campaign, Scouting, Deployment & Veteran XP -->
+    <string name="campaign_title">CAMPAIGN MAP</string>
+    <string name="campaign_stars_total_fmt">Stars: %1$d / %2$d</string>
+    <string name="act_1_title">ACT I · THE GOBLIN OUTSKIRTS</string>
+    <string name="act_2_title">ACT II · THE IRON FOOTHILLS</string>
+    <string name="act_3_title">ACT III · THE SCORCHED BADLANDS</string>
+    <string name="act_4_title">ACT IV · THE OBSIDIAN THRONE</string>
+    <string name="stage_num_fmt">Stage %1$d</string>
+    <string name="recommended_th_fmt">Recommended TH Lv.%1$d</string>
+    <string name="loot_claimed_pct_fmt">Loot: %1$d%%</string>
+    <string name="scout_defenses">ENEMY DEFENSES</string>
+    <string name="scout_monsters">STATIONED MONSTERS</string>
+    <string name="scout_walls_fmt">Walls Lv.%1$d × %2$d</string>
+    <string name="scout_unit_line_fmt">%1$s Lv.%2$d × %3$d</string>
+    <string name="scout_first_clear_loot">First-Clear 3★ Loot</string>
+    <string name="scout_replay_loot_fmt">Replay Loot (%1$d%% Fatigue)</string>
+    <string name="btn_battle">BATTLE!</string>
+    <string name="campaign_no_troops">Train or wait for stationed troops before attacking</string>
+    <string name="deploy_hint">Tap or drag red border tiles to deploy (%1$d ready)</string>
+    <string name="deploy_count_fmt">×%1$d</string>
+    <string name="stars_count_fmt">★ %1$d/3</string>
+    <string name="campaign_resume_desc">Resume Stage %1$d at tick %2$d from checkpoint?</string>
+    <string name="result_replay_badge">Replay (%1$d%% Fatigue)</string>
+    <string name="result_claimed_pct_fmt">Stage Loot Claimed: %1$d%%</string>
+    <string name="unit_returning_30s">Returning (30s)</string>
+    <string name="unit_fallen">Fallen</string>
+    <string name="xp_bar_fmt">XP %1$d / %2$d (+%3$d)</string>
 
     <string name="settings_title">Settings</string>
     <string name="settings_sfx">SFX Volume</string>

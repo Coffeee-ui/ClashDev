@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -38,6 +39,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import dev.clashdev.game.R
 import dev.clashdev.game.engine.ActiveProjectUi
+import dev.clashdev.game.engine.BattleTroopCardUi
 import dev.clashdev.game.engine.CostUi
 import dev.clashdev.game.engine.ResourceTotalsUi
 import dev.clashdev.game.ui.theme.ClashDevColors
@@ -59,6 +61,9 @@ fun buildingNameRes(type: String): Int = when (type) {
     "archer_tower" -> R.string.name_archer_tower
     "cannon" -> R.string.name_cannon
     "mortar" -> R.string.name_mortar
+    "hut" -> R.string.name_hut
+    "command_tent" -> R.string.name_command_tent
+    "fortress_tent" -> R.string.name_fortress_tent
     else -> R.string.name_town_hall
 }
 
@@ -113,6 +118,154 @@ fun unitDescRes(type: String): Int = when (type) {
     "knight" -> R.string.desc_knight
     "heavy_cavalry" -> R.string.desc_heavy_cavalry
     else -> R.string.desc_swordsman
+}
+
+@StringRes
+fun monsterNameRes(type: String): Int = when (type) {
+    "goblin_raider" -> R.string.name_goblin_raider
+    "goblin_slinger" -> R.string.name_goblin_slinger
+    "dire_wolf" -> R.string.name_dire_wolf
+    "orc_brute" -> R.string.name_orc_brute
+    "siege_troll" -> R.string.name_siege_troll
+    "armored_siege_troll" -> R.string.name_armored_siege_troll
+    "flame_siege_troll" -> R.string.name_flame_siege_troll
+    "siege_titan" -> R.string.name_siege_titan
+    else -> R.string.name_goblin_raider
+}
+
+@StringRes
+fun campaignLevelNameRes(levelId: Int): Int = when (levelId) {
+    1 -> R.string.name_level_1
+    2 -> R.string.name_level_2
+    3 -> R.string.name_level_3
+    4 -> R.string.name_level_4
+    5 -> R.string.name_level_5
+    6 -> R.string.name_level_6
+    7 -> R.string.name_level_7
+    8 -> R.string.name_level_8
+    9 -> R.string.name_level_9
+    10 -> R.string.name_level_10
+    11 -> R.string.name_level_11
+    12 -> R.string.name_level_12
+    13 -> R.string.name_level_13
+    14 -> R.string.name_level_14
+    15 -> R.string.name_level_15
+    16 -> R.string.name_level_16
+    17 -> R.string.name_level_17
+    18 -> R.string.name_level_18
+    19 -> R.string.name_level_19
+    20 -> R.string.name_level_20
+    else -> R.string.name_level_1
+}
+
+@DrawableRes
+fun unitBadgeIconRes(type: String): Int = when (type) {
+    "hero" -> R.drawable.ic_crest_crown
+    "spartan", "knight" -> R.drawable.ic_crest_shield
+    "light_cavalry", "heavy_cavalry" -> R.drawable.ic_crest_wolf
+    "archer", "crossbowman" -> R.drawable.ic_crest_tower
+    "spearman" -> R.drawable.ic_crest_axe
+    else -> R.drawable.ic_attack
+}
+
+@Composable
+fun StarRatingRow(
+    stars: Int,
+    modifier: Modifier = Modifier,
+    showCountLabel: Boolean = true,
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        for (i in 1..3) {
+            val earned = i <= stars
+            Text(
+                text = if (earned) "★" else "☆",
+                style = ClashDevTheme.typography.cardTitle,
+                color = if (earned) ClashDevColors.accentGold else ClashDevColors.textSecondary,
+            )
+        }
+        if (showCountLabel) {
+            Text(
+                text = stringResource(R.string.stars_count_fmt, stars),
+                style = ClashDevTheme.typography.microBadge,
+                color = ClashDevColors.textSecondary,
+            )
+        }
+    }
+}
+
+@Composable
+fun BattleTroopCard(
+    card: BattleTroopCardUi,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val depleted = card.remaining <= 0
+    val liftY = if (selected && !depleted) -ClashDevDimens.sm else ClashDevDimens.xs * 0f
+    val borderColor = when {
+        selected && !depleted -> ClashDevColors.accentPrimary
+        card.isHero -> ClashDevColors.borderGold
+        else -> ClashDevColors.borderDefault
+    }
+    val borderWidth = if (selected && !depleted) ClashDevDimens.strokeGold else ClashDevDimens.strokeThin
+
+    Surface(
+        modifier = modifier
+            .offset(y = liftY)
+            .size(width = ClashDevDimens.troopCardWidth, height = ClashDevDimens.troopCardHeight)
+            .alpha(if (depleted) 0.45f else 1f)
+            .clip(ClashDevShapes.card)
+            .clickable(enabled = !depleted, onClick = onClick),
+        shape = ClashDevShapes.card,
+        color = if (card.isHero) ClashDevColors.surfacePanel else ClashDevColors.surfaceCard,
+        border = BorderStroke(borderWidth, borderColor),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(ClashDevDimens.xs),
+        ) {
+            Surface(
+                modifier = Modifier.align(Alignment.TopStart),
+                shape = ClashDevShapes.pill,
+                color = ClashDevColors.accentXp,
+            ) {
+                Text(
+                    text = stringResource(R.string.level_fmt, card.level),
+                    style = ClashDevTheme.typography.microBadge,
+                    color = ClashDevColors.textPrimary,
+                    modifier = Modifier.padding(horizontal = ClashDevDimens.xs),
+                )
+            }
+            Column(
+                modifier = Modifier.align(Alignment.Center),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(
+                    painter = painterResource(unitBadgeIconRes(card.type)),
+                    contentDescription = stringResource(unitNameRes(card.type)),
+                    tint = if (card.isHero) ClashDevColors.accentGold else ClashDevColors.textPrimary,
+                    modifier = Modifier.size(ClashDevDimens.iconMd),
+                )
+                Text(
+                    text = stringResource(unitNameRes(card.type)),
+                    style = ClashDevTheme.typography.microBadge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = stringResource(R.string.deploy_count_fmt, card.remaining),
+                style = ClashDevTheme.typography.hudCounter,
+                color = if (depleted) ClashDevColors.textSecondary else ClashDevColors.accentGold,
+                modifier = Modifier.align(Alignment.BottomEnd),
+            )
+        }
+    }
 }
 
 @StringRes
