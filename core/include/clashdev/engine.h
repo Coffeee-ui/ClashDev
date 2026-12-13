@@ -2,10 +2,17 @@
 
 #include <clashdev/config.h>
 #include <clashdev/state.h>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 
 namespace clashdev {
+
+struct RenderBuffer {
+    uint8_t* data = nullptr;
+    size_t capacity = 0;
+    int32_t entity_count = 0;
+};
 
 class Engine {
 public:
@@ -23,6 +30,11 @@ public:
     std::string query(const std::string& name, const std::string& argsJson);
     std::string serializeSave();
     int32_t loadSave(const std::string& saveJson);
+
+    void fillRender(RenderBuffer& buf, const std::string& selectedBuildingId = "") const;
+    std::string configHash() const { return config_.sha256Hex(); }
+    uint64_t stateHash() const;
+    static constexpr int32_t engineVersion() { return 1; }
 
     const GameState& state() const { return state_; }
     const GameConfig& config() const { return config_; }
@@ -42,6 +54,7 @@ private:
     bool has_state_ = false;
     int64_t tick_accum_ms_ = 0;
     int64_t second_accum_ms_ = 0;
+    uint32_t sim_tick_ = 0;
 };
 
 }  // namespace clashdev

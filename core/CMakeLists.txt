@@ -20,6 +20,12 @@ set(CLASHDEV_CORE_SOURCES
     src/engine.cpp
 )
 
+if(ANDROID)
+    list(APPEND CLASHDEV_CORE_SOURCES src/jni_bridge.cpp)
+    set(CLASHDEV_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+    set(CLASHDEV_BUILD_CLI OFF CACHE BOOL "" FORCE)
+endif()
+
 if(CLASHDEV_BUILD_SHARED OR ANDROID)
     add_library(clashdev_core SHARED ${CLASHDEV_CORE_SOURCES})
 else()
@@ -57,6 +63,7 @@ if(CLASHDEV_BUILD_TESTS)
         tests/math_and_offline_test.cpp
         tests/builder_queue_test.cpp
         tests/save_and_migration_test.cpp
+        tests/render_buffer_test.cpp
     )
     target_link_libraries(clashdev_tests PRIVATE clashdev_core GTest::gtest_main)
     target_compile_definitions(clashdev_tests PRIVATE

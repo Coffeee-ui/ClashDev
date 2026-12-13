@@ -6,6 +6,7 @@
 #include <clashdev/save_codec.h>
 
 #include <algorithm>
+#include <cstring>
 #include <nlohmann/json.hpp>
 
 namespace clashdev {
@@ -63,6 +64,87 @@ std::string expectedBuildingTypeForWorker(const std::string& workerType) {
     if (workerType == "fisherman") return "fishing_port";
     if (workerType == "gold_miner") return "ancient_gold_mine";
     return "";
+}
+
+std::string workerKindForBuilding(const std::string& btype) {
+    if (btype == "farm") return "farmer";
+    if (btype == "fishing_port") return "fisherman";
+    if (btype == "ancient_gold_mine") return "gold_miner";
+    return "";
+}
+
+std::string buildCategoryForType(const std::string& type, const BuildingDef& def) {
+    if (type == "wall") return "walls";
+    if (def.hasTag("resource")) return "resource";
+    if (def.hasTag("military")) return "military";
+    if (def.hasTag("defense")) return "defense";
+    return "other";
+}
+
+uint8_t buildingStateCode(const std::string& state) {
+    if (state == "active") return 0;
+    if (state == "constructing") return 1;
+    if (state == "upgrading") return 2;
+    if (state == "ruined") return 3;
+    if (state == "damaged") return 4;
+    return 0;
+}
+
+void writeU16Le(uint8_t* dst, uint16_t v) {
+    dst[0] = static_cast<uint8_t>(v & 0xFFu);
+    dst[1] = static_cast<uint8_t>((v >> 8u) & 0xFFu);
+}
+
+void writeU32Le(uint8_t* dst, uint32_t v) {
+    dst[0] = static_cast<uint8_t>(v & 0xFFu);
+    dst[1] = static_cast<uint8_t>((v >> 8u) & 0xFFu);
+    dst[2] = static_cast<uint8_t>((v >> 16u) & 0xFFu);
+    dst[3] = static_cast<uint8_t>((v >> 24u) & 0xFFu);
+}
+
+void writeI32Le(uint8_t* dst, int32_t v) {
+    uint32_t u = 0;
+    std::memcpy(&u, &v, sizeof(u));
+    writeU32Le(dst, u);
+}
+
+void writeRenderRecord(uint8_t* dst,
+                       uint32_t id,
+                       uint16_t kind,
+                       uint16_t typeId,
+                       int32_t xMt,
+                       int32_t yMt,
+                       uint16_t wTiles,
+                       uint16_t hTiles,
+                       uint16_t hpBp,
+                       uint8_t level,
+                       uint8_t team,
+                       uint8_t state,
+                       uint8_t anim,
+                       uint16_t flags) {
+    writeU32Le(dst + 0, id);
+    writeU16Le(dst + 4, kind);
+    writeU16Le(dst + 6, typeId);
+    writeI32Le(dst + 8, xMt);
+    writeI32Le(dst + 12, yMt);
+    writeU16Le(dst + 16, wTiles);
+    writeU16Le(dst + 18, hTiles);
+    writeU16Le(dst + 20, hpBp);
+    dst[22] = level;
+    dst[23] = team;
+    dst[24] = state;
+    dst[25] = anim;
+    writeU16Le(dst + 26, flags);
+    writeU32Le(dst + 28, 0u);
+}
+
+nlohmann::json costToJson(const ResourceCost& c) {
+    return nlohmann::json{
+        {"wood", c.wood},
+        {"stone", c.stone},
+        {"food", c.food},
+        {"gold", c.gold}
+    };
 }
 
 nlohmann::json summaryToJson(const OfflineSummary& s) {
@@ -416,6 +498,7 @@ Engine::Result Engine::cmdNewGame(const std::string& cmdJson) {
     has_state_ = true;
     tick_accum_ms_ = 0;
     second_accum_ms_ = 0;
+    sim_tick_ = 0;
     BuilderQueue::recomputeOverCap(state_, config_);
     return makeResult(ErrorCode::OK, nlohmann::json{{"player_id", state_.meta.player_id}}.dump());
 }
@@ -595,6 +678,7 @@ std::string Engine::advance(int64_t dtMs) {
     tick_accum_ms_ += dtMs;
     while (tick_accum_ms_ >= stepMs) {
         tick_accum_ms_ -= stepMs;
+        ++sim_tick_;
 
         // Accumulate 1 second at the start of each 1000ms interval so rate boundaries align with OfflineResolver.
         if (second_accum_ms_ == 0) {
@@ -636,7 +720,6 @@ std::string Engine::resolveOffline(int64_t sec) {
 }
 
 std::string Engine::query(const std::string& name, const std::string& argsJson) {
-    (void)argsJson;
     if (!has_state_) {
         return "{}";
     }
@@ -685,9 +768,13 @@ std::string Engine::query(const std::string& name, const std::string& argsJson) 
     if (name == "buildings") {
         nlohmann::json arr = nlohmann::json::array();
         for (const auto& b : state_.buildings) {
+            const BuildingDef* def = config_.findBuilding(b.type);
             arr.push_back({
                 {"id", b.id},
                 {"type", b.type},
+                {"type_id", def ? def->type_id : 0},
+                {"w", def ? def->width : 1},
+                {"h", def ? def->height : 1},
                 {"level", b.level},
                 {"grid_x", b.grid_x},
                 {"grid_y", b.grid_y},
@@ -702,9 +789,320 @@ std::string Engine::query(const std::string& name, const std::string& argsJson) 
         return nlohmann::json{{"buildings", arr}, {"over_cap", overCap}}.dump();
     }
 
+    if (name == "build_menu") {
+        static const char* kMenuOrder[] = {
+            "farm", "fishing_port", "woodcutter", "miner",
+            "barracks", "archer_tower", "cannon", "mortar",
+            "wall", "builder_hut"
+        };
+        const TownHallLimit& lim = config_.thLimit(state_.town_hall_level);
+        int32_t idleBuilders = 0;
+        for (const auto& b : state_.builders) {
+            if (b.assigned_project_id.empty()) {
+                ++idleBuilders;
+            }
+        }
+        const bool queueFull = (idleBuilders == 0) &&
+                               (static_cast<int32_t>(state_.upgrade_queue.size()) >= lim.queue_slots);
+
+        nlohmann::json items = nlohmann::json::array();
+        for (const char* btype : kMenuOrder) {
+            const BuildingDef* def = config_.findBuilding(btype);
+            if (!def) continue;
+            int32_t used = 0;
+            for (const auto& b : state_.buildings) {
+                if (b.type == btype) ++used;
+            }
+            const int32_t cap = lim.capFor(btype);
+            const ResourceCost rc = (std::string(btype) == "builder_hut")
+                                        ? config_.builderHutCost(used + 1)
+                                        : config_.scaledCost(btype, 1);
+            const int32_t timeSec = (std::string(btype) == "builder_hut")
+                                        ? config_.builderHutTimeSec(used + 1)
+                                        : config_.scaledBuildTimeSec(btype, 1);
+            const ResourceBundle bundle{rc.wood, rc.stone, rc.food, rc.gold};
+            const bool affordable = canAfford(state_.resources, bundle);
+            const bool overCap = state_.over_cap_types.count(btype) > 0 && state_.over_cap_types.at(btype);
+
+            std::string disabledReason;
+            if (used >= cap) {
+                disabledReason = "ERR_LIMIT";
+            } else if (queueFull) {
+                disabledReason = "ERR_QUEUE_FULL";
+            } else if (!affordable) {
+                disabledReason = "ERR_INSUFFICIENT_RESOURCES";
+            }
+
+            items.push_back({
+                {"type", def->id},
+                {"type_id", def->type_id},
+                {"category", buildCategoryForType(def->id, *def)},
+                {"w", def->width},
+                {"h", def->height},
+                {"used", used},
+                {"limit", cap},
+                {"over_cap", overCap},
+                {"cost", costToJson(rc)},
+                {"build_time_sec", timeSec},
+                {"enabled", disabledReason.empty()},
+                {"disabled_reason", disabledReason}
+            });
+        }
+
+        nlohmann::json out = {{"items", items}};
+        const nlohmann::json args = nlohmann::json::parse(argsJson, nullptr, false);
+        if (args.is_object() && args.contains("check_type") && args["check_type"].is_string() &&
+            args.contains("x") && args["x"].is_number_integer() &&
+            args.contains("y") && args["y"].is_number_integer()) {
+            const std::string checkType = args["check_type"].get<std::string>();
+            const int32_t x = args["x"].get<int32_t>();
+            const int32_t y = args["y"].get<int32_t>();
+            const std::string ignoreId = args.value("ignore_id", "");
+            const ErrorCode valErr = BuilderQueue::validatePlacement(state_, config_, checkType, x, y, ignoreId);
+            out["placement_check"] = {
+                {"valid", valErr == ErrorCode::OK},
+                {"code", errorCodeToString(valErr)}
+            };
+        }
+        return out.dump();
+    }
+
+    if (name == "building_info") {
+        const nlohmann::json args = nlohmann::json::parse(argsJson, nullptr, false);
+        const Building* target = nullptr;
+        if (args.is_object()) {
+            if (args.contains("id") && args["id"].is_string()) {
+                target = state_.findBuilding(args["id"].get<std::string>());
+            } else if (args.contains("x") && args["x"].is_number_integer() &&
+                       args.contains("y") && args["y"].is_number_integer()) {
+                const int32_t tx = args["x"].get<int32_t>();
+                const int32_t ty = args["y"].get<int32_t>();
+                for (const auto& b : state_.buildings) {
+                    const BuildingDef* def = config_.findBuilding(b.type);
+                    const int32_t w = def ? def->width : 1;
+                    const int32_t h = def ? def->height : 1;
+                    if (tx >= b.grid_x && tx < b.grid_x + w && ty >= b.grid_y && ty < b.grid_y + h) {
+                        target = &b;
+                        break;
+                    }
+                }
+            }
+        }
+        if (!target) {
+            return nlohmann::json{{"found", false}}.dump();
+        }
+        const BuildingDef* def = config_.findBuilding(target->type);
+        const int32_t maxHp = (target->level > 0) ? config_.scaledHp(target->type, target->level)
+                                                  : (def ? def->base_hp : 0);
+        const int32_t hp = (target->state == "ruined") ? 0 : maxHp;
+        const int64_t rateMilli = buildingRatePerHourMilli(state_, config_, *target);
+
+        const ActiveProject* activeProj = nullptr;
+        for (const auto& p : state_.active_projects) {
+            if (p.building_id == target->id ||
+                std::find(p.building_ids.begin(), p.building_ids.end(), target->id) != p.building_ids.end()) {
+                activeProj = &p;
+                break;
+            }
+        }
+
+        bool queuedUpgrade = false;
+        for (const auto& q : state_.upgrade_queue) {
+            if (q.building_id == target->id ||
+                std::find(q.building_ids.begin(), q.building_ids.end(), target->id) != q.building_ids.end()) {
+                queuedUpgrade = true;
+                break;
+            }
+        }
+
+        // Compute upgrade eligibility strictly in C++
+        bool canUpgrade = false;
+        std::string upgradeErr = "ERR_MAX_LEVEL";
+        ResourceCost upCost;
+        int32_t upTimeSec = 0;
+        if (def && def->has_levels && target->state != "ruined") {
+            const int32_t nextLv = target->level + 1;
+            const int32_t maxTh = config_.maxTownHallLevel();
+            const int32_t cap = (target->type == "town_hall")
+                                    ? maxTh
+                                    : ((target->type == "ancient_gold_mine")
+                                           ? config_.thLimit(state_.town_hall_level).gold_mine_cap
+                                           : state_.town_hall_level);
+            upCost = config_.scaledCost(target->type, nextLv);
+            upTimeSec = config_.scaledBuildTimeSec(target->type, nextLv);
+            const ResourceBundle upBundle{upCost.wood, upCost.stone, upCost.food, upCost.gold};
+            int32_t idleB = 0;
+            for (const auto& b : state_.builders) {
+                if (b.assigned_project_id.empty()) ++idleB;
+            }
+            const bool queueFull = (idleB == 0) &&
+                                   (static_cast<int32_t>(state_.upgrade_queue.size()) >=
+                                    config_.thLimit(state_.town_hall_level).queue_slots);
+            if (nextLv > maxTh) {
+                upgradeErr = "ERR_MAX_LEVEL";
+            } else if (target->state != "active" || queuedUpgrade) {
+                upgradeErr = (target->type == "town_hall") ? "ERR_TH_BUSY" : "ERR_BUSY";
+            } else if (nextLv > cap) {
+                upgradeErr = "ERR_TH_REQUIRED";
+            } else if (queueFull) {
+                upgradeErr = "ERR_QUEUE_FULL";
+            } else if (!canAfford(state_.resources, upBundle)) {
+                upgradeErr = "ERR_INSUFFICIENT_RESOURCES";
+            } else {
+                canUpgrade = true;
+                upgradeErr = "OK";
+            }
+        }
+
+        bool canRebuild = false;
+        std::string rebuildErr = "ERR_WRONG_STATE";
+        ResourceCost rebCost;
+        int32_t rebTimeSec = 0;
+        if (target->type == "ancient_gold_mine" && def && def->has_rebuild && target->state == "ruined") {
+            rebCost = def->rebuild_cost;
+            rebTimeSec = def->rebuild_time_sec;
+            const ResourceBundle rb{rebCost.wood, rebCost.stone, rebCost.food, rebCost.gold};
+            if (config_.thLimit(state_.town_hall_level).gold_mine_cap < 1) {
+                rebuildErr = "ERR_TH_REQUIRED";
+            } else if (!canAfford(state_.resources, rb)) {
+                rebuildErr = "ERR_INSUFFICIENT_RESOURCES";
+            } else {
+                canRebuild = true;
+                rebuildErr = "OK";
+            }
+        }
+
+        const std::string wKind = workerKindForBuilding(target->type);
+        const int32_t wSlots = (target->state != "active")
+                                   ? 0
+                                   : ((target->type == "farm" || target->type == "fishing_port")
+                                          ? 1
+                                          : (target->type == "ancient_gold_mine" ? target->level : 0));
+        ResourceCost hireCost;
+        if (!wKind.empty()) {
+            const auto it = config_.constants().worker_hire_cost.find(wKind);
+            if (it != config_.constants().worker_hire_cost.end()) {
+                hireCost = it->second;
+            }
+        }
+        const ResourceBundle hireBundle{hireCost.wood, hireCost.stone, hireCost.food, hireCost.gold};
+        const bool canHire = !wKind.empty() &&
+                             target->state == "active" &&
+                             static_cast<int32_t>(target->assigned_worker_ids.size()) < wSlots &&
+                             canAfford(state_.resources, hireBundle);
+
+        nlohmann::json assignedWorkers = nlohmann::json::array();
+        for (const auto& wid : target->assigned_worker_ids) {
+            const Worker* w = state_.findWorker(wid);
+            if (!w) continue;
+            const int32_t nextWLv = w->level + 1;
+            const int64_t wUpFood = config_.workerUpgradeFood(nextWLv);
+            const int32_t wUpSec = config_.workerUpgradeTimeSec(nextWLv);
+            const ResourceBundle wBundle{0, 0, wUpFood, 0};
+            std::string wErr = "OK";
+            bool wCanUp = false;
+            if (w->upgrade_remaining_ms > 0) {
+                wErr = "ERR_BUSY";
+            } else if (nextWLv > state_.town_hall_level) {
+                wErr = "ERR_TH_REQUIRED";
+            } else if (!canAfford(state_.resources, wBundle)) {
+                wErr = "ERR_INSUFFICIENT_RESOURCES";
+            } else {
+                wCanUp = true;
+            }
+            assignedWorkers.push_back({
+                {"id", w->id},
+                {"type", w->type},
+                {"level", w->level},
+                {"upgrade_remaining_ms", w->upgrade_remaining_ms},
+                {"can_upgrade", wCanUp},
+                {"upgrade_error", wErr},
+                {"upgrade_food", wUpFood},
+                {"upgrade_time_sec", wUpSec}
+            });
+        }
+
+        nlohmann::json availableWorkers = nlohmann::json::array();
+        if (!wKind.empty()) {
+            for (const auto& w : state_.workers) {
+                if (w.type == wKind && w.assigned_building_id != target->id) {
+                    availableWorkers.push_back({
+                        {"id", w.id},
+                        {"type", w.type},
+                        {"level", w.level},
+                        {"assigned_building_id", w.assigned_building_id}
+                    });
+                }
+            }
+        }
+
+        int32_t idleBuilders = 0;
+        for (const auto& b : state_.builders) {
+            if (b.assigned_project_id.empty()) ++idleBuilders;
+        }
+
+        nlohmann::json projJson = nullptr;
+        if (activeProj) {
+            const int32_t dispSec = BuilderQueue::displayRemainingSec(*activeProj, state_, config_);
+            const int64_t finishGold = std::max<int64_t>(
+                config_.constants().instant_finish_min_gold,
+                ceil_div(dispSec, config_.constants().instant_finish_build_sec_per_gold));
+            projJson = {
+                {"project_id", activeProj->project_id},
+                {"action", activeProj->action},
+                {"target_level", activeProj->target_level},
+                {"display_remaining_sec", dispSec},
+                {"finish_gold", finishGold},
+                {"assigned_builder_ids", activeProj->assigned_builder_ids},
+                {"desired_builders", activeProj->desired_builders},
+                {"paused", activeProj->paused},
+                {"can_add_builder", idleBuilders > 0}
+            };
+        }
+
+        return nlohmann::json{
+            {"found", true},
+            {"id", target->id},
+            {"type", target->type},
+            {"type_id", def ? def->type_id : 0},
+            {"w", def ? def->width : 1},
+            {"h", def ? def->height : 1},
+            {"level", target->level},
+            {"grid_x", target->grid_x},
+            {"grid_y", target->grid_y},
+            {"state", target->state},
+            {"hp", hp},
+            {"max_hp", maxHp},
+            {"rate_per_hour_milli", rateMilli},
+            {"can_move", target->state != "constructing" && target->state != "upgrading" && target->type != "ancient_gold_mine"},
+            {"can_upgrade", canUpgrade},
+            {"upgrade_error", upgradeErr},
+            {"upgrade_cost", costToJson(upCost)},
+            {"upgrade_time_sec", upTimeSec},
+            {"can_rebuild", canRebuild},
+            {"rebuild_error", rebuildErr},
+            {"rebuild_cost", costToJson(rebCost)},
+            {"rebuild_time_sec", rebTimeSec},
+            {"active_project", projJson},
+            {"worker_kind", wKind},
+            {"worker_slots", wSlots},
+            {"can_hire_worker", canHire},
+            {"hire_cost", costToJson(hireCost)},
+            {"assigned_workers", assignedWorkers},
+            {"available_workers", availableWorkers}
+        }.dump();
+    }
+
     if (name == "queue") {
         nlohmann::json active = nlohmann::json::array();
+        const auto& speedTable = config_.tables().builder_speed_bp;
         for (const auto& p : state_.active_projects) {
+            const int32_t dispSec = BuilderQueue::displayRemainingSec(p, state_, config_);
+            const int64_t finishGold = std::max<int64_t>(
+                config_.constants().instant_finish_min_gold,
+                ceil_div(dispSec, config_.constants().instant_finish_build_sec_per_gold));
+            const size_t k = p.assigned_builder_ids.size();
+            const int32_t speedBp = (k > 0 && k <= speedTable.size()) ? speedTable[k - 1] : 10000;
             nlohmann::json pj = {
                 {"project_id", p.project_id},
                 {"building_id", p.building_id},
@@ -712,7 +1110,9 @@ std::string Engine::query(const std::string& name, const std::string& argsJson) 
                 {"action", p.action},
                 {"target_level", p.target_level},
                 {"work_remaining_ms", p.work_remaining_ms},
-                {"display_remaining_sec", BuilderQueue::displayRemainingSec(p, state_, config_)},
+                {"display_remaining_sec", dispSec},
+                {"finish_gold", finishGold},
+                {"speed_bp", speedBp},
                 {"desired_builders", p.desired_builders},
                 {"assigned_builder_ids", p.assigned_builder_ids},
                 {"paused", p.paused}
@@ -733,6 +1133,12 @@ std::string Engine::query(const std::string& name, const std::string& argsJson) 
                 {"desired_builders", q.desired_builders},
                 {"requires_project_id", q.requires_project_id.empty() ? nlohmann::json(nullptr)
                                                                       : nlohmann::json(q.requires_project_id)},
+                {"reserved_cost", {
+                    {"wood", q.reserved_cost.wood},
+                    {"stone", q.reserved_cost.stone},
+                    {"food", q.reserved_cost.food},
+                    {"gold", q.reserved_cost.gold}
+                }},
                 {"work_total_ms", q.work_total_ms}
             };
             if (!q.building_ids.empty()) {
@@ -740,9 +1146,25 @@ std::string Engine::query(const std::string& name, const std::string& argsJson) 
             }
             waiting.push_back(qj);
         }
+        nlohmann::json buildersArr = nlohmann::json::array();
+        nlohmann::json idleIds = nlohmann::json::array();
+        for (const auto& b : state_.builders) {
+            buildersArr.push_back({
+                {"id", b.id},
+                {"type", b.type},
+                {"assigned_project_id", b.assigned_project_id.empty() ? nlohmann::json(nullptr)
+                                                                      : nlohmann::json(b.assigned_project_id)}
+            });
+            if (b.assigned_project_id.empty()) {
+                idleIds.push_back(b.id);
+            }
+        }
         return nlohmann::json{
             {"waiting_count", static_cast<int32_t>(state_.upgrade_queue.size())},
             {"queue_capacity", config_.thLimit(state_.town_hall_level).queue_slots},
+            {"builders_total", static_cast<int32_t>(state_.builders.size())},
+            {"builders", buildersArr},
+            {"idle_builder_ids", idleIds},
             {"active_projects", active},
             {"upgrade_queue", waiting}
         }.dump();
@@ -794,8 +1216,182 @@ int32_t Engine::loadSave(const std::string& saveJson) {
     has_state_ = true;
     tick_accum_ms_ = 0;
     second_accum_ms_ = 0;
+    sim_tick_ = 0;
     BuilderQueue::recomputeOverCap(state_, config_);
     return 0;
+}
+
+void Engine::fillRender(RenderBuffer& buf, const std::string& selectedBuildingId) const {
+    if (!buf.data || buf.capacity < 16u) {
+        buf.entity_count = 0;
+        return;
+    }
+
+    static constexpr uint32_t kCdrbMagic = 0x43445242u;
+    static constexpr uint32_t kCdrbVersion = 1u;
+    static constexpr size_t kHeaderBytes = 16u;
+    static constexpr size_t kRecordBytes = 32u;
+
+    const size_t maxRecords = (buf.capacity - kHeaderBytes) / kRecordBytes;
+    if (!has_state_ || maxRecords == 0u) {
+        writeU32Le(buf.data + 0, kCdrbMagic);
+        writeU32Le(buf.data + 4, kCdrbVersion);
+        writeU32Le(buf.data + 8, 0u);
+        writeU32Le(buf.data + 12, sim_tick_);
+        buf.entity_count = 0;
+        return;
+    }
+
+    size_t count = 0;
+
+    // 1. Buildings sorted by ascending entity_id (SPEC §29.4, AGENTS.md §6)
+    std::vector<const Building*> sortedBuildings;
+    sortedBuildings.reserve(state_.buildings.size());
+    for (const auto& b : state_.buildings) {
+        sortedBuildings.push_back(&b);
+    }
+    std::sort(sortedBuildings.begin(), sortedBuildings.end(), [](const Building* a, const Building* b) {
+        return entityOrderKey(a->id) < entityOrderKey(b->id);
+    });
+
+    const Building* townHall = nullptr;
+    std::vector<const Building*> builderHuts;
+    for (const Building* b : sortedBuildings) {
+        if (b->type == "town_hall") townHall = b;
+        if (b->type == "builder_hut") builderHuts.push_back(b);
+        if (count >= maxRecords) break;
+
+        const BuildingDef* def = config_.findBuilding(b->type);
+        const uint16_t typeId = static_cast<uint16_t>(def ? def->type_id : 0);
+        const uint16_t wTiles = static_cast<uint16_t>(def ? def->width : 1);
+        const uint16_t hTiles = static_cast<uint16_t>(def ? def->height : 1);
+        const uint8_t stCode = buildingStateCode(b->state);
+        const uint16_t hpBp = (b->state == "ruined") ? 0u : ((b->state == "damaged") ? 5000u : 10000u);
+        const uint8_t anim = (b->state == "constructing" || b->state == "upgrading") ? 2u : 0u;
+        uint16_t flags = 0u;
+        if (!selectedBuildingId.empty() && b->id == selectedBuildingId) flags |= 1u;
+        if (b->state == "constructing" || b->state == "upgrading") flags |= 2u;
+        if (b->state == "ruined") flags |= 4u;
+
+        writeRenderRecord(
+            buf.data + kHeaderBytes + count * kRecordBytes,
+            static_cast<uint32_t>(entityOrderKey(b->id)),
+            1u,
+            typeId,
+            b->grid_x * 1000,
+            b->grid_y * 1000,
+            wTiles,
+            hTiles,
+            hpBp,
+            static_cast<uint8_t>(std::max<int32_t>(0, b->level)),
+            0u,
+            stCode,
+            anim,
+            flags);
+        ++count;
+    }
+
+    // 2. Non-combat civilians (Builders & Workers) as kind=2, type_id 101..105 (OQ-005, DESIGN §9)
+    for (size_t i = 0; i < state_.builders.size() && count < maxRecords; ++i) {
+        const Builder& builder = state_.builders[i];
+        const uint16_t typeId = (builder.type == "chief") ? 101u : 102u;
+        int32_t xMt = 18000;
+        int32_t yMt = 18000;
+        uint8_t anim = 0u;
+
+        if (!builder.assigned_project_id.empty()) {
+            const ActiveProject* proj = state_.findActiveProject(builder.assigned_project_id);
+            const Building* target = proj ? state_.findBuilding(proj->building_id) : nullptr;
+            if (target) {
+                const BuildingDef* def = config_.findBuilding(target->type);
+                const int32_t w = def ? def->width : 1;
+                const int32_t h = def ? def->height : 1;
+                const int32_t slotIdx = static_cast<int32_t>(i % 4u);
+                const int32_t offX = (slotIdx == 0) ? -350 : ((slotIdx == 1) ? w * 1000 + 350 : (w * 500));
+                const int32_t offY = (slotIdx == 2) ? -350 : ((slotIdx == 3) ? h * 1000 + 350 : (h * 500));
+                xMt = target->grid_x * 1000 + offX;
+                yMt = target->grid_y * 1000 + offY;
+                anim = (builder.dispatch_wait_ms <= 0 && proj && !proj->paused) ? 1u : 0u;
+            }
+        } else if (builder.type == "chief" && townHall) {
+            xMt = townHall->grid_x * 1000 + 1800;
+            yMt = townHall->grid_y * 1000 + 4200;
+        } else if (!builderHuts.empty()) {
+            const Building* hut = builderHuts[i % builderHuts.size()];
+            xMt = hut->grid_x * 1000 + 800 + static_cast<int32_t>((i % 2u) * 600u);
+            yMt = hut->grid_y * 1000 + 2200;
+        }
+
+        writeRenderRecord(
+            buf.data + kHeaderBytes + count * kRecordBytes,
+            20000u + static_cast<uint32_t>(i),
+            2u,
+            typeId,
+            xMt,
+            yMt,
+            1u,
+            1u,
+            10000u,
+            1u,
+            0u,
+            0u,
+            anim,
+            0u);
+        ++count;
+    }
+
+    for (size_t i = 0; i < state_.workers.size() && count < maxRecords; ++i) {
+        const Worker& w = state_.workers[i];
+        uint16_t typeId = 103u;
+        if (w.type == "fisherman") typeId = 104u;
+        else if (w.type == "gold_miner") typeId = 105u;
+
+        int32_t xMt = 12000;
+        int32_t yMt = 22000;
+        uint8_t anim = 0u;
+        if (!w.assigned_building_id.empty()) {
+            if (const Building* b = state_.findBuilding(w.assigned_building_id)) {
+                const BuildingDef* def = config_.findBuilding(b->type);
+                const int32_t bw = def ? def->width : 2;
+                const int32_t bh = def ? def->height : 2;
+                xMt = b->grid_x * 1000 + (bw * 500) + static_cast<int32_t>((i % 3u) * 350u) - 350;
+                yMt = b->grid_y * 1000 + (bh * 500) + 200;
+                if (b->state == "active") {
+                    anim = 1u;
+                }
+            }
+        }
+
+        writeRenderRecord(
+            buf.data + kHeaderBytes + count * kRecordBytes,
+            static_cast<uint32_t>(entityOrderKey(w.id)) + 10000u,
+            2u,
+            typeId,
+            xMt,
+            yMt,
+            1u,
+            1u,
+            10000u,
+            static_cast<uint8_t>(std::max<int32_t>(1, w.level)),
+            0u,
+            0u,
+            anim,
+            0u);
+        ++count;
+    }
+
+    writeU32Le(buf.data + 0, kCdrbMagic);
+    writeU32Le(buf.data + 4, kCdrbVersion);
+    writeU32Le(buf.data + 8, static_cast<uint32_t>(count));
+    writeU32Le(buf.data + 12, sim_tick_);
+    buf.entity_count = static_cast<int32_t>(count);
+}
+
+uint64_t Engine::stateHash() const {
+    if (!has_state_) {
+        return 0ULL;
+    }
+    return fnv1a64(toJson(state_).dump());
 }
 
 }  // namespace clashdev
