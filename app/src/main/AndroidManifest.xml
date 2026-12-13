@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Network & LAN permissions per SPEC §16.4 (REQUEST_INSTALL_PACKAGES is github flavor only) -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -19,13 +20,15 @@
         android:icon="@drawable/ic_crest_shield"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@style/Theme.ClashDev">
+        android:theme="@style/Theme.ClashDev"
+        tools:ignore="DataExtractionRules">
 
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:exported="true"
-            android:screenOrientation="sensorLandscape">
+            android:screenOrientation="sensorLandscape"
+            tools:ignore="DiscouragedApi">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<!-- UnusedResources: Phase C-F SPEC §30.3 strings are pre-populated for upcoming slices. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="UnusedResources,PluralsCandidate">
     <string name="app_name">ClashDev</string>
 
     <!-- Closed error codes (SPEC §28.2, §30.3) -->
@@ -93,20 +94,20 @@
     <string name="res_gold">Gold</string>
 
     <string name="loading_title">ClashDev</string>
-    <string name="loading_step_config">Loading village configuration...</string>
-    <string name="loading_step_save">Verifying village save...</string>
-    <string name="loading_step_offline">Resolving offline progress...</string>
-    <string name="loading_step_renderer">Preparing isometric renderer...</string>
+    <string name="loading_step_config">Loading village configuration…</string>
+    <string name="loading_step_save">Verifying village save…</string>
+    <string name="loading_step_offline">Resolving offline progress…</string>
+    <string name="loading_step_renderer">Preparing isometric renderer…</string>
     <string name="loading_tip_1">Place Woodcutters next to forest tiles for a +20% Wood bonus.</string>
     <string name="loading_tip_2">Assign multiple builders to one project for faster construction.</string>
     <string name="loading_tip_3">Rebuild the Ancient Gold Mine at Town Hall 2 to produce Gold.</string>
 
     <string name="onboarding_title">WELCOME TO YOUR NEW VILLAGE!</string>
-    <string name="onboarding_chief_label">Chief Name (3-16 chars)</string>
-    <string name="onboarding_village_label">Village Name (3-20 chars)</string>
+    <string name="onboarding_chief_label">Chief Name (3–16 chars)</string>
+    <string name="onboarding_village_label">Village Name (3–20 chars)</string>
     <string name="onboarding_crest_label">Banner Crest</string>
     <string name="onboarding_lan_toggle">Enable Automatic Wi-Fi LAN Discovery</string>
-    <string name="onboarding_name_invalid">Chief name (3-16) and Village name (3-20) required</string>
+    <string name="onboarding_name_invalid">Chief name (3–16) and Village name (3–20) required</string>
 
     <string name="drawer_active_projects">ACTIVE PROJECTS</string>
     <string name="drawer_upcoming_queue">UPCOMING QUEUE</string>
