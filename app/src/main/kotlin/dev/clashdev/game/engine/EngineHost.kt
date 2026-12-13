@@ -38,7 +38,26 @@ import kotlinx.serialization.json.put
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
+
+enum class PopupKind {
+    WOOD,
+    STONE,
+    FOOD,
+    GOLD,
+    XP,
+    LEVEL_UP,
+}
+
+data class WorldPopupEvent(
+    val id: Long,
+    val tileX: Float,
+    val tileY: Float,
+    val kind: PopupKind,
+    val amount: Long,
+)
 
 sealed interface BootState {
     data class Loading(val progress: Float, val stepKey: String) : BootState
@@ -542,9 +561,13 @@ class EngineHost(
     private var maxOfflineSec: Long = OfflineDeltaCalculator.DEFAULT_MAX_PROCESS_SEC
     private var lastPauseClockMeta: SaveClockMeta? = null
     private var isForeground: Boolean = true
+    val isForegroundState: Boolean
+        get() = isForeground
     private var isEngineReady: Boolean = false
     private var selectedBuildingId: String? = null
     private var tickLoopRunning: Boolean = false
+    private val pendingWorldPopups = ConcurrentLinkedQueue<WorldPopupEvent>()
+    private val popupSeq = AtomicLong(1L)
 
     private val renderScratch: ByteBuffer =
         ByteBuffer.allocateDirect(RENDER_BUFFER_CAPACITY).order(ByteOrder.LITTLE_ENDIAN)
@@ -731,6 +754,21 @@ class EngineHost(
     }
 
     fun getLatestRenderSnapshot(): RenderSnapshot? = latestRenderSnapshot.get()
+
+    fun drainWorldPopups(out: MutableList<WorldPopupEvent>) {
+        while (true) {
+            val ev = pendingWorldPopups.poll() ?: break
+            if (out.size < 32) {
+                out.add(ev)
+            }
+        }
+    }
+
+    private fun enqueueWorldPopup(tileX: Float, tileY: Float, kind: PopupKind, amount: Long) {
+        if (pendingWorldPopups.size < 32) {
+            pendingWorldPopups.add(WorldPopupEvent(popupSeq.getAndIncrement(), tileX, tileY, kind, amount))
+        }
+    }
 
     fun boot() {
         simHandler.post {
@@ -1679,7 +1717,23 @@ class EngineHost(
     private fun refreshHudAndQueue() {
         if (nativeHandle == 0L) return
         val hudRaw = NativeEngine.query(nativeHandle, "hud", "{}")
-        parseHud(hudRaw)?.let { _hud.value = it }
+        val prevHud = _hud.value
+        parseHud(hudRaw)?.let { nextHud ->
+            _hud.value = nextHud
+            if (prevHud.villageName.isNotEmpty() &&
+                nextHud.villageName == prevHud.villageName &&
+                session.mode == GameSessionMode.BASE
+            ) {
+                val dw = nextHud.resources.wood - prevHud.resources.wood
+                val ds = nextHud.resources.stone - prevHud.resources.stone
+                val df = nextHud.resources.food - prevHud.resources.food
+                val dg = nextHud.resources.gold - prevHud.resources.gold
+                if (dw in 1..2500) enqueueWorldPopup(19.5f, 19.5f, PopupKind.WOOD, dw)
+                if (ds in 1..2500) enqueueWorldPopup(20.5f, 19.5f, PopupKind.STONE, ds)
+                if (df in 1..2500) enqueueWorldPopup(19.5f, 20.5f, PopupKind.FOOD, df)
+                if (dg in 1..2500) enqueueWorldPopup(4.5f, 32.5f, PopupKind.GOLD, dg)
+            }
+        }
         _battleHud.value = parseBattleHud(hudRaw)
         parseQueue(NativeEngine.query(nativeHandle, "queue", "{}"))?.let { _queue.value = it }
     }
@@ -1862,7 +1916,7 @@ class EngineHost(
     }
 
     private fun dispatchEventsSfx(eventsJson: String) {
-        if (audioManager == null || eventsJson.isEmpty() || eventsJson == "[]") return
+        if (eventsJson.isEmpty() || eventsJson == "[]") return
         val arr = try {
             Json.parseToJsonElement(eventsJson).jsonArray
         } catch (_: Exception) {
@@ -1870,18 +1924,24 @@ class EngineHost(
         }
         for (el in arr) {
             val obj = el as? JsonObject ?: continue
-            when (obj["type"]?.jsonPrimitive?.content) {
-                "PROJECT_STARTED" -> audioManager.playSfx(SfxEvent.BUILD_START)
-                "PROJECT_DONE" -> audioManager.playSfx(SfxEvent.BUILD_COMPLETE)
-                "TRAIN_DONE" -> audioManager.playSfx(SfxEvent.TRAIN_COMPLETE)
-                "RAID_READY" -> audioManager.playSfx(SfxEvent.RAID_WARNING)
-                "RAID_STARTED" -> audioManager.playSfx(SfxEvent.BATTLE_START)
-                "STAR_EARNED" -> audioManager.playSfx(SfxEvent.STAR)
-                "STRUCTURE_DESTROYED" -> audioManager.playSfx(SfxEvent.BUILDING_DESTROYED)
-                "UNIT_LEVEL_UP" -> audioManager.playSfx(SfxEvent.UPGRADE_COMPLETE)
+            val type = obj["type"]?.jsonPrimitive?.content
+            if (type == "UNIT_LEVEL_UP") {
+                val lv = obj["new_level"]?.jsonPrimitive?.intOrNull?.toLong() ?: 1L
+                enqueueWorldPopup(20f, 20f, PopupKind.LEVEL_UP, lv)
+            }
+            val am = audioManager ?: continue
+            when (type) {
+                "PROJECT_STARTED" -> am.playSfx(SfxEvent.BUILD_START)
+                "PROJECT_DONE" -> am.playSfx(SfxEvent.BUILD_COMPLETE)
+                "TRAIN_DONE" -> am.playSfx(SfxEvent.TRAIN_COMPLETE)
+                "RAID_READY" -> am.playSfx(SfxEvent.RAID_WARNING)
+                "RAID_STARTED" -> am.playSfx(SfxEvent.BATTLE_START)
+                "STAR_EARNED" -> am.playSfx(SfxEvent.STAR)
+                "STRUCTURE_DESTROYED" -> am.playSfx(SfxEvent.BUILDING_DESTROYED)
+                "UNIT_LEVEL_UP" -> am.playSfx(SfxEvent.UPGRADE_COMPLETE)
                 "BATTLE_ENDED" -> {
                     val stars = obj["stars"]?.jsonPrimitive?.intOrNull ?: 0
-                    audioManager.playSfx(if (stars > 0) SfxEvent.VICTORY else SfxEvent.DEFEAT)
+                    am.playSfx(if (stars > 0) SfxEvent.VICTORY else SfxEvent.DEFEAT)
                 }
             }
         }

@@ -98,7 +98,7 @@ class MainActivity : ComponentActivity() {
         val lanService = app.lanService
         val updateManager = app.updateManager
         val audioManager = app.audioManager
-        isoRenderer = IsoRenderer(engineHost, resources.displayMetrics.density)
+        isoRenderer = IsoRenderer(this, engineHost, resources.displayMetrics.density)
 
         setContent {
             val bootState by engineHost.bootState.collectAsState()
