@@ -972,6 +972,35 @@ Engine::Result Engine::cmdSetSetting(const std::string& key, const std::string& 
         state_.settings.auto_update_check = val.get<bool>();
         return makeResult(ErrorCode::OK);
     }
+    if (key == "chief_name") {
+        if (!val.is_string()) return makeResult(ErrorCode::ERR_BAD_PARAMS);
+        std::string s = val.get<std::string>();
+        const size_t first = s.find_first_not_of(" \t\r\n");
+        const size_t last = s.find_last_not_of(" \t\r\n");
+        const std::string trimmed =
+            (first == std::string::npos) ? "" : s.substr(first, last - first + 1);
+        if (trimmed.size() < 3 || trimmed.size() > 16) return makeResult(ErrorCode::ERR_BAD_PARAMS);
+        state_.meta.chief_name = trimmed;
+        return makeResult(ErrorCode::OK);
+    }
+    if (key == "village_name") {
+        if (!val.is_string()) return makeResult(ErrorCode::ERR_BAD_PARAMS);
+        std::string s = val.get<std::string>();
+        const size_t first = s.find_first_not_of(" \t\r\n");
+        const size_t last = s.find_last_not_of(" \t\r\n");
+        const std::string trimmed =
+            (first == std::string::npos) ? "" : s.substr(first, last - first + 1);
+        if (trimmed.size() < 3 || trimmed.size() > 20) return makeResult(ErrorCode::ERR_BAD_PARAMS);
+        state_.meta.village_name = trimmed;
+        return makeResult(ErrorCode::OK);
+    }
+    if (key == "crest_id") {
+        if (!val.is_string()) return makeResult(ErrorCode::ERR_BAD_PARAMS);
+        const std::string crest = val.get<std::string>();
+        if (!config_.hasCrest(crest)) return makeResult(ErrorCode::ERR_BAD_PARAMS);
+        state_.meta.crest_id = crest;
+        return makeResult(ErrorCode::OK);
+    }
     return makeResult(ErrorCode::ERR_BAD_PARAMS);
 }
 
