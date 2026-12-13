@@ -24,15 +24,15 @@ Implement the final release polish systems: `AudioManager` (`SoundPool` SFX acro
 
 ## Acceptance Criteria
 
-- [ ] `SET_SETTING` validates `sfx_volume` (`0–100`), `music_volume` (`0–100`), `text_scale` (`100|115|130`), booleans, and `chief_name` / `village_name` / `crest_id` in C++, returning `ERR_BAD_PARAMS` on out-of-range/invalid inputs (`OQ-008`)
-- [ ] `AudioManager` maps all 19 SFX events and 3 music tracks to `res/raw/`, fails silently when resources are absent (`resId == 0`), handles audio-focus ducking (`AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK`), pauses in `onPause()`, and respects `settings.haptics`
-- [ ] Colorblind Mode renders 45° diagonal-striped enemy HP bars over `#D94343`, solid friendly `#2E9E5B` bars, and `3.dp` high-contrast deploy perimeter dashes
-- [ ] All Compose icon buttons have `contentDescription` from `strings.xml`, clickable controls meet `48 dp` (`56 dp` thumb-zone) touch bounds, and `100/115/130%` text scaling renders without overlap
-- [ ] `SettingsScreen` supports editable Chief/Village/Crest identity, all `§30.6` sliders/toggles, *Check for updates now*, double-confirm *Reset village* (deleting `player_save.json` + `.bak` + checkpoints), and *About* dialog
-- [ ] Audit across `app/src/main/kotlin/.../ui/` confirms zero hardcoded user-facing English strings outside `res/values/strings.xml`
-- [ ] `SettingsAndAudioTest.kt` (JUnit 5), C++ `save_and_migration_test.cpp` (`ctest`), and `ColdStartAndOfflineFlowTest.kt` (`assembleGithubDebugAndroidTest`) pass/compile cleanly
-- [ ] `assembleGithubDebug`, `assemblePlayDebug`, `assembleGithubRelease`, `assemblePlayRelease`, `testGithubDebugUnitTest`, `testPlayDebugUnitTest`, `lintGithubDebug`, `lintPlayDebug` pass; `play` manifests contain zero `REQUEST_INSTALL_PACKAGES`; debug APKs `<= 60 MB`
-- [ ] `CHANGELOG.md` updated for v1.0.0 readiness and `feat/phase-g-polish-accessibility-audio` left unmerged for final review
+- [x] `SET_SETTING` validates `sfx_volume` (`0–100`), `music_volume` (`0–100`), `text_scale` (`100|115|130`), booleans, and `chief_name` / `village_name` / `crest_id` in C++, returning `ERR_BAD_PARAMS` on out-of-range/invalid inputs (`OQ-008`)
+- [x] `AudioManager` maps all 19 SFX events and 3 music tracks to `res/raw/`, fails silently when resources are absent (`resId == 0`), handles audio-focus ducking (`AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK`), pauses in `onPause()`, and respects `settings.haptics`
+- [x] Colorblind Mode renders 45° diagonal-striped enemy HP bars over `#D94343`, solid friendly `#2E9E5B` bars, and `3.dp` high-contrast deploy perimeter dashes
+- [x] All Compose icon buttons have `contentDescription` from `strings.xml`, clickable controls meet `48 dp` (`56 dp` thumb-zone) touch bounds, and `100/115/130%` text scaling renders without overlap
+- [x] `SettingsScreen` supports editable Chief/Village/Crest identity, all `§30.6` sliders/toggles, *Check for updates now*, double-confirm *Reset village* (deleting `player_save.json` + `.bak` + checkpoints), and *About* dialog
+- [x] Audit across `app/src/main/kotlin/.../ui/` confirms zero hardcoded user-facing English strings outside `res/values/strings.xml`
+- [x] `SettingsAndAudioTest.kt` (JUnit 5), C++ `save_and_migration_test.cpp` (`ctest`), and `ColdStartAndOfflineFlowTest.kt` (`assembleGithubDebugAndroidTest`) pass/compile cleanly
+- [x] `assembleGithubDebug`, `assemblePlayDebug`, `assembleGithubRelease`, `assemblePlayRelease`, `testGithubDebugUnitTest`, `testPlayDebugUnitTest`, `lintGithubDebug`, `lintPlayDebug` pass; `play` manifests contain zero `REQUEST_INSTALL_PACKAGES`; debug APKs `<= 60 MB`
+- [x] `CHANGELOG.md` updated for v1.0.0 readiness and `feat/phase-g-polish-accessibility-audio` left unmerged for final review
 
 ## Test Suites
 

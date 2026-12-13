@@ -2,9 +2,13 @@
 
 All notable changes to ClashDev are recorded here. Format: [Keep a Changelog](https://keepachangelog.com), versioning: [SemVer](https://semver.org). Newest first. Every behavior, data, docs or build change gets an entry in the same commit series and cites the SPEC section (for example `§19.8`).
 
-## [Unreleased]
+## [1.0.0] - 2026-12-13
 
 ### Added
+- Phase G `AudioManager` (`SoundPool` SFX across all 19 events + 3 looped `MediaPlayer` music tracks with `res/raw/` missing-resource silent fallback, audio-focus ducking, `onPause()`/`onResume()`, and optional `VibrationEffect` haptics) wired through `ClashDevApp`, `EngineHost`, and `MainActivity` (`§29.2`, `§30.5`, `DESIGN.md §14`).
+- Phase G Colorblind Mode renderer pass in `PlaceholderSprites` / `IsoRenderer` (45° diagonal white stripes over `#D94343` enemy HP bars vs. solid `#2E9E5B` friendly bars, and `3.dp` high-contrast deploy perimeter dashes) plus `48.dp` accessible `StatusBadgePill` tap bounds and localized crest descriptions (`§30.2`, `§30.4`, `DESIGN.md §14`).
+- Phase G complete `SettingsScreen` (`ui/settings/SettingsScreen.kt`) with editable Chief/Village/Crest identity via C++ `SET_SETTING` (`§11.1`, `OQ-008`), all `§30.6` controls, *Check for updates now*, double-confirm *Reset Village* (`EngineHost.resetVillage()`), *About* modal with open-source licenses, and full `strings.xml` localization audit (`§30.3`, `§30.6`).
+- Phase G unit and instrumented tests (`SettingsAndAudioTest`, `ColdStartAndOfflineFlowTest`, and C++ `SetSettingValidationAndIdentityEdits`), plus release verification for `github` and `play` flavors (`§31.1–31.4`).
 - Phase F GitHub Cloud OTA Ed25519 manifest verification (`ManifestVerifier` with Google Tink `Ed25519Verify`), `3,000 ms` manifest check & `15,000 ms` per-file downloader, atomic `dlc_cache/staging/<patch>/` -> `dlc_cache/current/` bundle installer (`BundleInstaller`) with zip-slip/symlink/`64 MB` bomb guards, and cold-boot `ConfigRepository` cascade (`§15`, `§16.2`, `§26.4`, `§27.1–27.3`, `§29.2`, `§31.2`).
 - Phase F dual-flavor `ApkInstaller` (`github` `FileProvider` + `REQUEST_INSTALL_PACKAGES` vs. `play` `market://` redirect omitting `REQUEST_INSTALL_PACKAGES`), `UpdateManager`, `UpdateDialog`, and `SettingsDialog` `"Check for updates now"` hook (`§15.2`, `§16.3–16.4`, `§30.1`, `§30.3`, `§30.6`, `DESIGN.md §2`, `§4`, `§6.1`).
 - Phase F `cloud/` reference mirror (`manifest.json`, `configs/`) and pure-Python RFC 8032 Ed25519 host signing helper (`tools/sign_manifest.py`) plus JUnit 5 `ManifestVerifierTest` & `BundleInstallerTest` (`§16.5`, `§27.2`, `§31.2`).
@@ -36,6 +40,7 @@ All notable changes to ClashDev are recorded here. Format: [Keep a Changelog](ht
 - Prevented a target killed earlier in the same 20 Hz tick (before `processDeaths`) from awarding duplicate `XP_kill` on a second hit (`§21.1`, `§21.6`), and applied target armor mitigation to Siege Titan `slam` damage (`§21.5`), updating golden vector `B1` (`seed=42`) to `0x32de43873ba02236` per `AGENTS.md §7`.
 
 ### Docs
+- Added `docs/srs/phase-g-polish-accessibility-audio.md` (with verified acceptance checklist), logged `OQ-008` (`§11.1`, `§28.1`, `§30.6` editable Settings identity), and prepared `v1.0.0` release changelog (`§31.1–31.4`).
 - Added `docs/srs/phase-f-github-ota.md` (with verified acceptance checklist) and `cloud/README.md` (`§15`, `§16.2–16.5`, `§27`, `§30.1`, `§30.6`).
 - Added `docs/srs/phase-e-lan-multiplayer.md` (with verified acceptance checklist) and logged `OQ-007` (`§21.7`, `§25.4–25.5` LAN `town_hall` 2-star rule) in `docs/OPEN_QUESTIONS.md`.
 - Added `docs/srs/phase-d-campaign-xp.md` (with verified acceptance checklist), recorded Campaign Level 10 `seed=42` golden battle hash (`0xb1718f7964857f25`) and updated `B1` (`0x32de43873ba02236`) in `docs/GOLDEN_VECTORS.md` (`§21`, `§23`, `§31.2`).
