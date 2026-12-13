@@ -2,6 +2,7 @@ package dev.clashdev.game
 
 import android.app.Application
 import androidx.lifecycle.ProcessLifecycleOwner
+import dev.clashdev.game.audio.AudioManager
 import dev.clashdev.game.data.AtomicSaveRepository
 import dev.clashdev.game.data.ConfigRepository
 import dev.clashdev.game.engine.EngineHost
@@ -27,18 +28,22 @@ class ClashDevApp : Application() {
         private set
     lateinit var updateManager: UpdateManager
         private set
+    lateinit var audioManager: AudioManager
+        private set
 
     override fun onCreate() {
         super.onCreate()
         val clock = AndroidClock(this)
         configRepository = ConfigRepository(this)
         saveRepository = AtomicSaveRepository(filesDir)
+        audioManager = AudioManager(this)
         gameSession = GameSession()
         engineHost = EngineHost(
             configRepo = configRepository,
             saveRepo = saveRepository,
             clock = clock,
             session = gameSession,
+            audioManager = audioManager,
         )
         lanService = LanService(
             context = this,
