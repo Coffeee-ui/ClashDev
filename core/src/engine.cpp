@@ -14,8 +14,8 @@ namespace {
 
 uint64_t fnv1a64(const std::string& text) {
     uint64_t h = 14695981039346656037ULL;
-    for (unsigned char c : text) {
-        h ^= static_cast<uint64_t>(c);
+    for (const char ch : text) {
+        h ^= static_cast<uint64_t>(static_cast<unsigned char>(ch));
         h *= 1099511628211ULL;
     }
     return h;
