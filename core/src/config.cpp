@@ -106,10 +106,26 @@ Rect parseRect(const nlohmann::json& arr) {
     return r;
 }
 
+bool containsTag(const std::vector<std::string>& tags, const std::string& tag) {
+    return std::find(tags.begin(), tags.end(), tag) != tags.end();
+}
+
 }  // namespace
 
 bool BuildingDef::hasTag(const std::string& tag) const {
-    return std::find(tags.begin(), tags.end(), tag) != tags.end();
+    return containsTag(tags, tag);
+}
+
+bool UnitDef::hasTag(const std::string& tag) const {
+    return containsTag(tags, tag);
+}
+
+bool HeroDef::hasTag(const std::string& tag) const {
+    return containsTag(tags, tag);
+}
+
+bool MonsterDef::hasTag(const std::string& tag) const {
+    return containsTag(tags, tag);
 }
 
 int32_t TownHallLimit::capFor(const std::string& type) const {
@@ -153,6 +169,12 @@ GameConfig GameConfig::load(const std::string& configJson, const std::string& ca
         readRequiredNum(c, "map_w", cfg.constants_.map_w, reqOk);
         readRequiredNum(c, "map_h", cfg.constants_.map_h, reqOk);
         readRequiredNum(c, "raid_interval_sec", cfg.constants_.raid_interval_sec, reqOk);
+        readRequiredNum(c, "call_early_after_sec", cfg.constants_.call_early_after_sec, reqOk);
+        readRequiredNum(c, "call_early_loot_bp", cfg.constants_.call_early_loot_bp, reqOk);
+        readRequiredNum(c, "raid_grace_after_modal_sec", cfg.constants_.raid_grace_after_modal_sec, reqOk);
+        readRequiredNum(c, "raid_duration_cap_sec", cfg.constants_.raid_duration_cap_sec, reqOk);
+        readRequiredNum(c, "battle_duration_sec", cfg.constants_.battle_duration_sec, reqOk);
+        readRequiredNum(c, "march_back_sec", cfg.constants_.march_back_sec, reqOk);
         readRequiredNum(c, "welcome_back_min_sec", cfg.constants_.welcome_back_min_sec, reqOk);
         readRequiredNum(c, "offline_max_process_sec", cfg.constants_.offline_max_process_sec, reqOk);
         readRequiredNum(c, "builder_dispatch_delay_sec", cfg.constants_.builder_dispatch_delay_sec, reqOk);
@@ -166,6 +188,97 @@ GameConfig GameConfig::load(const std::string& configJson, const std::string& ca
             readRequiredNum(inf, "train_sec_per_gold", cfg.constants_.instant_finish_train_sec_per_gold, reqOk);
             readRequiredNum(inf, "hero_sec_per_gold", cfg.constants_.instant_finish_hero_sec_per_gold, reqOk);
             readRequiredNum(inf, "min_gold", cfg.constants_.instant_finish_min_gold, reqOk);
+        } else {
+            reqOk = false;
+        }
+
+        if (c.contains("heal") && c["heal"].is_object()) {
+            const auto& hl = c["heal"];
+            readRequiredNum(hl, "full_heal_sec", cfg.constants_.heal_full_sec, reqOk);
+            readRequiredNum(hl, "food_pct_of_train_food", cfg.constants_.heal_food_pct_of_train_food, reqOk);
+        } else {
+            reqOk = false;
+        }
+
+        if (c.contains("plunder") && c["plunder"].is_object()) {
+            const auto& pl = c["plunder"];
+            readRequiredNum(pl, "stock_pct", cfg.constants_.plunder_stock_pct, reqOk);
+            readRequiredNum(pl, "max_hours_of_production", cfg.constants_.plunder_max_hours_of_production, reqOk);
+        } else {
+            reqOk = false;
+        }
+
+        if (c.contains("raid_loot_minutes_of_production") && c["raid_loot_minutes_of_production"].is_object()) {
+            const auto& rl = c["raid_loot_minutes_of_production"];
+            readRequiredNum(rl, "normal", cfg.constants_.raid_loot_normal_minutes, reqOk);
+            readRequiredNum(rl, "boss", cfg.constants_.raid_loot_boss_minutes, reqOk);
+        } else {
+            reqOk = false;
+        }
+
+        if (c.contains("wave") && c["wave"].is_object()) {
+            const auto& wv = c["wave"];
+            if (wv.contains("mid_share_pct") && wv["mid_share_pct"].is_object()) {
+                for (auto it = wv["mid_share_pct"].begin(); it != wv["mid_share_pct"].end(); ++it) {
+                    cfg.constants_.wave_mid_share_pct[it.key()] = it.value().get<int32_t>();
+                }
+            } else {
+                reqOk = false;
+            }
+            readRequiredNum(wv, "floor_per_th", cfg.constants_.wave_floor_per_th, reqOk);
+            readRequiredNum(wv, "ceil_per_th", cfg.constants_.wave_ceil_per_th, reqOk);
+            readRequiredNum(wv, "wall_score_cap_per_th", cfg.constants_.wave_wall_score_cap_per_th, reqOk);
+            readRequiredNum(wv, "spawn_interval_ticks", cfg.constants_.wave_spawn_interval_ticks, reqOk);
+            if (wv.contains("spawn_edges") && wv["spawn_edges"].is_object()) {
+                for (auto it = wv["spawn_edges"].begin(); it != wv["spawn_edges"].end(); ++it) {
+                    Rect edge;
+                    const auto& ev = it.value();
+                    if (ev.contains("x") && ev["x"].is_array() && ev["x"].size() >= 2) {
+                        edge.x0 = ev["x"][0].get<int32_t>();
+                        edge.x1 = ev["x"][1].get<int32_t>();
+                    }
+                    if (ev.contains("y") && ev["y"].is_array() && ev["y"].size() >= 2) {
+                        edge.y0 = ev["y"][0].get<int32_t>();
+                        edge.y1 = ev["y"][1].get<int32_t>();
+                    }
+                    cfg.constants_.wave_spawn_edges[it.key()] = edge;
+                }
+            } else {
+                reqOk = false;
+            }
+        } else {
+            reqOk = false;
+        }
+
+        if (c.contains("ai") && c["ai"].is_object()) {
+            const auto& ai = c["ai"];
+            readRequiredNum(ai, "aggro_tiles", cfg.constants_.ai_aggro_tiles, reqOk);
+            readRequiredNum(ai, "leash_tiles", cfg.constants_.ai_leash_tiles, reqOk);
+            readRequiredNum(ai, "retarget_ticks", cfg.constants_.ai_retarget_ticks, reqOk);
+            readRequiredNum(ai, "repath_ticks", cfg.constants_.ai_repath_ticks, reqOk);
+            readRequiredNum(ai, "campaign_wake_tiles", cfg.constants_.ai_campaign_wake_tiles, reqOk);
+        } else {
+            reqOk = false;
+        }
+
+        if (c.contains("xp") && c["xp"].is_object()) {
+            const auto& xp = c["xp"];
+            readRequiredNum(xp, "dmg_bp", cfg.constants_.xp_dmg_bp, reqOk);
+            readRequiredNum(xp, "tank_bp", cfg.constants_.xp_tank_bp, reqOk);
+            readRequiredNum(xp, "kill_base", cfg.constants_.xp_kill_base, reqOk);
+            readRequiredNum(xp, "survival_base", cfg.constants_.xp_survival_base, reqOk);
+            readRequiredNum(xp, "retreat_mult_bp", cfg.constants_.xp_retreat_mult_bp, reqOk);
+            readRequiredNum(xp, "win_mult_bp", cfg.constants_.xp_win_mult_bp, reqOk);
+        } else {
+            reqOk = false;
+        }
+
+        if (c.contains("barracks") && c["barracks"].is_object()) {
+            const auto& br = c["barracks"];
+            readRequiredNum(br, "housing_base", cfg.constants_.barracks_housing_base, reqOk);
+            readRequiredNum(br, "housing_per_level", cfg.constants_.barracks_housing_per_level, reqOk);
+            readRequiredNum(br, "queue_base", cfg.constants_.barracks_queue_base, reqOk);
+            readRequiredNum(br, "train_speedup_bp_per_level", cfg.constants_.barracks_train_speedup_bp_per_level, reqOk);
         } else {
             reqOk = false;
         }
@@ -343,6 +456,31 @@ GameConfig GameConfig::load(const std::string& configJson, const std::string& ca
                 def.rebuild_time_sec = b["rebuild"].value("time_sec", 0);
             }
             def.invulnerable_floor_hp = b.value("invulnerable_floor_hp", 0);
+            if (b.contains("weapon") && b["weapon"].is_object()) {
+                const auto& w = b["weapon"];
+                def.weapon.has_weapon = true;
+                def.weapon.damage = w.value("damage", 0);
+                if (w.contains("atk_spd")) {
+                    def.weapon.atk_spd_ms = static_cast<int32_t>(jsonDecimalScaled(w["atk_spd"], 1000, 1000));
+                }
+                if (w.contains("range")) {
+                    def.weapon.range_mt = static_cast<int32_t>(jsonDecimalScaled(w["range"], 1000, 1000));
+                }
+                if (w.contains("min_range")) {
+                    def.weapon.min_range_mt = static_cast<int32_t>(jsonDecimalScaled(w["min_range"], 1000, 0));
+                }
+                if (w.contains("splash_radius")) {
+                    def.weapon.splash_radius_mt = static_cast<int32_t>(jsonDecimalScaled(w["splash_radius"], 1000, 0));
+                }
+                if (w.contains("armor_pierce")) {
+                    def.weapon.armor_pierce_bp = static_cast<int32_t>(jsonDecimalScaled(w["armor_pierce"], 10000, 0));
+                }
+                def.weapon.targets = w.value("targets", "all");
+                if (w.contains("proj_speed")) {
+                    def.weapon.proj_speed_mt_per_sec = static_cast<int32_t>(jsonDecimalScaled(w["proj_speed"], 1000, 0));
+                }
+                def.weapon.dmg_scale = w.value("dmg_scale", "dmg_scale_bp");
+            }
             cfg.buildings_by_name_[def.id] = def;
             cfg.building_names_by_id_[def.type_id] = def.id;
         }
@@ -350,16 +488,166 @@ GameConfig GameConfig::load(const std::string& configJson, const std::string& ca
 
     if (j.contains("units") && j["units"].is_object()) {
         for (auto it = j["units"].begin(); it != j["units"].end(); ++it) {
-            UnitBaseDef u;
+            const auto& uv = it.value();
+            UnitDef u;
             u.id = it.key();
-            u.type_id = it.value().value("type_id", 0);
-            u.base_hp = it.value().value("base_hp", 0);
+            u.type_id = uv.value("type_id", 0);
+            u.category = uv.value("category", "combat");
+            u.has_levels = uv.value("has_levels", true);
+            if (uv.contains("tags") && uv["tags"].is_array()) {
+                for (const auto& tag : uv["tags"]) {
+                    u.tags.push_back(tag.get<std::string>());
+                }
+            }
+            u.base_hp = uv.value("base_hp", 0);
+            u.base_dmg = uv.value("base_dmg", 0);
+            if (uv.contains("atk_spd")) {
+                u.atk_spd_ms = static_cast<int32_t>(jsonDecimalScaled(uv["atk_spd"], 1000, 1000));
+            }
+            if (uv.contains("range")) {
+                u.range_mt = static_cast<int32_t>(jsonDecimalScaled(uv["range"], 1000, 1000));
+            }
+            if (uv.contains("move_spd")) {
+                u.move_spd_mt_per_sec = static_cast<int32_t>(jsonDecimalScaled(uv["move_spd"], 1000, 2000));
+            }
+            if (uv.contains("armor")) {
+                u.armor_bp = static_cast<int32_t>(jsonDecimalScaled(uv["armor"], 10000, 0));
+            }
+            u.threat_score = uv.value("threat_score", 0);
+            u.housing = uv.value("housing", 1);
+            u.unlock_barracks_lv = uv.value("unlock_barracks_lv", 1);
+            if (uv.contains("train_cost")) {
+                u.train_cost = parseCost(uv["train_cost"]);
+            }
+            u.train_time_sec = uv.value("train_time_sec", 0);
+            if (uv.contains("proj_speed")) {
+                u.proj_speed_mt_per_sec = static_cast<int32_t>(jsonDecimalScaled(uv["proj_speed"], 1000, 0));
+            }
+            if (uv.contains("bonus_vs_cavalry")) {
+                u.bonus_vs_cavalry_bp = static_cast<int32_t>(jsonDecimalScaled(uv["bonus_vs_cavalry"], 10000, 10000));
+            }
+            if (uv.contains("bonus_vs_ranged")) {
+                u.bonus_vs_ranged_bp = static_cast<int32_t>(jsonDecimalScaled(uv["bonus_vs_ranged"], 10000, 10000));
+            }
+            if (uv.contains("armor_pierce")) {
+                u.armor_pierce_bp = static_cast<int32_t>(jsonDecimalScaled(uv["armor_pierce"], 10000, 0));
+            }
+            if (uv.contains("ranged_shield_block")) {
+                u.ranged_shield_block_bp = static_cast<int32_t>(jsonDecimalScaled(uv["ranged_shield_block"], 10000, 0));
+            }
+            u.shield_arc_deg = uv.value("shield_arc_deg", 0);
+            u.target_pref = uv.value("target_pref", "");
             cfg.units_by_name_[u.id] = u;
         }
     }
 
     if (j.contains("hero") && j["hero"].is_object()) {
-        cfg.hero_base_hp_ = j["hero"].value("base_hp", 0);
+        const auto& h = j["hero"];
+        cfg.hero_.type_id = h.value("type_id", 1);
+        cfg.hero_.base_hp = h.value("base_hp", 850);
+        cfg.hero_.base_dmg = h.value("base_dmg", 55);
+        if (h.contains("atk_spd")) {
+            cfg.hero_.atk_spd_ms = static_cast<int32_t>(jsonDecimalScaled(h["atk_spd"], 1000, 1100));
+        }
+        if (h.contains("range")) {
+            cfg.hero_.range_mt = static_cast<int32_t>(jsonDecimalScaled(h["range"], 1000, 1200));
+        }
+        if (h.contains("move_spd")) {
+            cfg.hero_.move_spd_mt_per_sec = static_cast<int32_t>(jsonDecimalScaled(h["move_spd"], 1000, 2400));
+        }
+        if (h.contains("armor")) {
+            cfg.hero_.armor_bp = static_cast<int32_t>(jsonDecimalScaled(h["armor"], 10000, 3000));
+        }
+        cfg.hero_.xp_mult_bp = h.value("xp_mult_bp", 12500);
+        cfg.hero_.threat_base = h.value("threat_base", 180);
+        if (h.contains("tags") && h["tags"].is_array()) {
+            for (const auto& tag : h["tags"]) {
+                cfg.hero_.tags.push_back(tag.get<std::string>());
+            }
+        }
+        if (h.contains("rally") && h["rally"].is_object()) {
+            const auto& rl = h["rally"];
+            cfg.hero_.rally_duration_ms = rl.value("duration_ms", 8000);
+            if (rl.contains("radius")) {
+                cfg.hero_.rally_radius_mt = static_cast<int32_t>(jsonDecimalScaled(rl["radius"], 1000, 6000));
+            }
+            cfg.hero_.rally_move_bonus_bp = rl.value("move_bonus_bp", 3000);
+            cfg.hero_.rally_atk_speed_bonus_bp = rl.value("atk_speed_bonus_bp", 2000);
+            cfg.hero_.rally_cooldown_ms = rl.value("cooldown_ms", 45000);
+        }
+        cfg.hero_.recovery_ko_sec = h.value("recovery_ko_sec", 600);
+        cfg.hero_.recovery_full_heal_sec = h.value("recovery_full_heal_sec", 180);
+        cfg.hero_.gold_to_xp = h.value("gold_to_xp", 20);
+    }
+
+    if (j.contains("monsters") && j["monsters"].is_object()) {
+        for (auto it = j["monsters"].begin(); it != j["monsters"].end(); ++it) {
+            const auto& mv = it.value();
+            MonsterDef m;
+            m.id = it.key();
+            m.type_id = mv.value("type_id", 0);
+            m.base_hp = mv.value("base_hp", 0);
+            m.hp_mult_bp = mv.value("hp_mult_bp", 10000);
+            m.base_dmg = mv.value("base_dmg", 0);
+            if (mv.contains("atk_spd")) {
+                m.atk_spd_ms = static_cast<int32_t>(jsonDecimalScaled(mv["atk_spd"], 1000, 1000));
+            }
+            if (mv.contains("range")) {
+                m.range_mt = static_cast<int32_t>(jsonDecimalScaled(mv["range"], 1000, 1000));
+            }
+            if (mv.contains("move_spd")) {
+                m.move_spd_mt_per_sec = static_cast<int32_t>(jsonDecimalScaled(mv["move_spd"], 1000, 2000));
+            }
+            if (mv.contains("armor")) {
+                m.armor_bp = static_cast<int32_t>(jsonDecimalScaled(mv["armor"], 10000, 0));
+            }
+            m.threat_cost = mv.value("threat_cost", 0);
+            m.earliest_wave = mv.value("earliest_wave", 1);
+            m.xp_tier_mult_bp = mv.value("xp_tier_mult_bp", 10000);
+            if (mv.contains("tags") && mv["tags"].is_array()) {
+                for (const auto& tag : mv["tags"]) {
+                    m.tags.push_back(tag.get<std::string>());
+                }
+            }
+            if (mv.contains("proj_speed")) {
+                m.proj_speed_mt_per_sec = static_cast<int32_t>(jsonDecimalScaled(mv["proj_speed"], 1000, 0));
+            } else if (m.hasTag("ranged")) {
+                // OQ-006: goblin_slinger omits proj_speed in game_config.json; default to archer speed (14 tiles/s).
+                m.proj_speed_mt_per_sec = 14000;
+            }
+            if (mv.contains("wall_defense_mult")) {
+                m.wall_defense_mult_bp = static_cast<int32_t>(jsonDecimalScaled(mv["wall_defense_mult"], 10000, 10000));
+            }
+            if (mv.contains("cleave_radius")) {
+                m.cleave_radius_mt = static_cast<int32_t>(jsonDecimalScaled(mv["cleave_radius"], 1000, 0));
+            }
+            m.cleave_pct = mv.value("cleave_pct", 0);
+            if (mv.contains("enrage") && mv["enrage"].is_object()) {
+                const auto& en = mv["enrage"];
+                m.enrage_below_hp_pct = en.value("below_hp_pct", 0);
+                m.enrage_move_bonus_bp = en.value("move_bonus_bp", 0);
+                m.enrage_atk_speed_bonus_bp = en.value("atk_speed_bonus_bp", 0);
+            }
+            if (mv.contains("burn") && mv["burn"].is_object()) {
+                const auto& bn = mv["burn"];
+                m.has_burn = true;
+                if (bn.contains("radius")) {
+                    m.burn_radius_mt = static_cast<int32_t>(jsonDecimalScaled(bn["radius"], 1000, 0));
+                }
+                m.burn_dps = bn.value("dps", 0);
+                m.burn_duration_ms = bn.value("duration_ms", 0);
+            }
+            if (mv.contains("slam") && mv["slam"].is_object()) {
+                const auto& sl = mv["slam"];
+                m.has_slam = true;
+                m.slam_every_ms = sl.value("every_ms", 0);
+                if (sl.contains("radius")) {
+                    m.slam_radius_mt = static_cast<int32_t>(jsonDecimalScaled(sl["radius"], 1000, 0));
+                }
+                m.slam_damage_pct = sl.value("damage_pct_of_dmg", 0);
+            }
+            cfg.monsters_by_name_[m.id] = m;
+        }
     }
 
     if (j.contains("crests") && j["crests"].is_array()) {
@@ -436,12 +724,96 @@ const BuildingDef* GameConfig::findBuilding(const std::string& type) const {
     return &it->second;
 }
 
-const UnitBaseDef* GameConfig::findUnit(const std::string& type) const {
+const UnitDef* GameConfig::findUnit(const std::string& type) const {
     const auto it = units_by_name_.find(type);
     if (it == units_by_name_.end()) {
         return nullptr;
     }
     return &it->second;
+}
+
+const MonsterDef* GameConfig::findMonster(const std::string& type) const {
+    const auto it = monsters_by_name_.find(type);
+    if (it == monsters_by_name_.end()) {
+        return nullptr;
+    }
+    return &it->second;
+}
+
+bool GameConfig::isWalkableTile(int32_t x, int32_t y) const {
+    if (x < 0 || y < 0 || x >= constants_.map_w || y >= constants_.map_h) {
+        return false;
+    }
+    const TerrainType t = tileAt(x, y);
+    return t != TerrainType::Rock && t != TerrainType::Water;
+}
+
+int32_t GameConfig::scaledDefenseDmg(const std::string& type, int32_t level) const {
+    const BuildingDef* def = findBuilding(type);
+    if (!def || !def->weapon.has_weapon || level < 1 ||
+        static_cast<size_t>(level) > tables_.dmg_scale_bp.size()) {
+        return 0;
+    }
+    return static_cast<int32_t>(mul_bp(def->weapon.damage, tables_.dmg_scale_bp[static_cast<size_t>(level - 1)]));
+}
+
+int32_t GameConfig::scaledUnitHp(const std::string& type, int32_t level) const {
+    const UnitDef* def = findUnit(type);
+    if (!def || level < 1 || static_cast<size_t>(level) > tables_.hp_scale_bp.size()) {
+        return 0;
+    }
+    return static_cast<int32_t>(mul_bp(def->base_hp, tables_.hp_scale_bp[static_cast<size_t>(level - 1)]));
+}
+
+int32_t GameConfig::scaledUnitDmg(const std::string& type, int32_t level) const {
+    const UnitDef* def = findUnit(type);
+    if (!def || level < 1 || static_cast<size_t>(level) > tables_.dmg_scale_bp.size()) {
+        return 0;
+    }
+    return static_cast<int32_t>(mul_bp(def->base_dmg, tables_.dmg_scale_bp[static_cast<size_t>(level - 1)]));
+}
+
+int32_t GameConfig::scaledHeroHp(int32_t level) const {
+    if (level < 1 || static_cast<size_t>(level) > tables_.hp_scale_bp.size()) {
+        return 0;
+    }
+    return static_cast<int32_t>(mul_bp(hero_.base_hp, tables_.hp_scale_bp[static_cast<size_t>(level - 1)]));
+}
+
+int32_t GameConfig::scaledHeroDmg(int32_t level) const {
+    if (level < 1 || static_cast<size_t>(level) > tables_.dmg_scale_bp.size()) {
+        return 0;
+    }
+    return static_cast<int32_t>(mul_bp(hero_.base_dmg, tables_.dmg_scale_bp[static_cast<size_t>(level - 1)]));
+}
+
+int32_t GameConfig::scaledMonsterHp(const std::string& type, int32_t level) const {
+    const MonsterDef* def = findMonster(type);
+    if (!def || level < 1 || static_cast<size_t>(level) > tables_.hp_scale_bp.size()) {
+        return 0;
+    }
+    const int64_t lv1Hp = mul_bp(def->base_hp, def->hp_mult_bp);
+    return static_cast<int32_t>(mul_bp(lv1Hp, tables_.hp_scale_bp[static_cast<size_t>(level - 1)]));
+}
+
+int32_t GameConfig::scaledMonsterDmg(const std::string& type, int32_t level) const {
+    const MonsterDef* def = findMonster(type);
+    if (!def || level < 1 || static_cast<size_t>(level) > tables_.dmg_scale_bp.size()) {
+        return 0;
+    }
+    return static_cast<int32_t>(mul_bp(def->base_dmg, tables_.dmg_scale_bp[static_cast<size_t>(level - 1)]));
+}
+
+int64_t GameConfig::cumulativeXpForLevel(int32_t level) const {
+    if (level <= 1) {
+        return 0;
+    }
+    int64_t total = 0;
+    const int32_t transitions = std::min<int32_t>(level - 1, static_cast<int32_t>(tables_.xp_next.size()));
+    for (int32_t i = 0; i < transitions; ++i) {
+        total += tables_.xp_next[static_cast<size_t>(i)];
+    }
+    return total;
 }
 
 const TownHallLimit& GameConfig::thLimit(int32_t thLevel) const {

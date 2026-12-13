@@ -1,4 +1,5 @@
 #include <clashdev/offline.h>
+#include <clashdev/army.h>
 #include <clashdev/builder_queue.h>
 #include <clashdev/economy.h>
 #include <clashdev/math.h>
@@ -26,6 +27,9 @@ OfflineSummary OfflineResolver::resolve(GameState& state, const GameConfig& conf
 
     int64_t t = 0;
     while (t < dtRaw) {
+        // Re-check any heal_blocked troops before picking next event timestamp (SPEC §20.6)
+        Army::tickHealing(state, config, 0, true);
+
         int64_t next = dtRaw;
 
         for (const auto& proj : state.active_projects) {
@@ -37,6 +41,11 @@ OfflineSummary OfflineResolver::resolve(GameState& state, const GameConfig& conf
             if (compSec > 0) {
                 next = std::min<int64_t>(next, t + compSec);
             }
+        }
+
+        const int64_t armyNext = Army::nextEventSec(state);
+        if (armyNext > 0) {
+            next = std::min<int64_t>(next, t + armyNext);
         }
 
         // Running worker upgrades (max concurrent in ascending worker id order)
@@ -83,12 +92,26 @@ OfflineSummary OfflineResolver::resolve(GameState& state, const GameConfig& conf
             }
         }
 
-        // 2) Advance projects and worker upgrades by (next - t) seconds
+        // 2) Advance projects, training, healing, hero recovery, and worker upgrades by (next - t) seconds
         const int64_t segMs = (next - t) * 1000;
         const std::vector<BuilderEvent> events = BuilderQueue::tick(state, config, segMs);
         for (const auto& ev : events) {
             if (ev.type == "PROJECT_DONE") {
                 summary.finished_buildings.push_back(ev.id);
+            }
+        }
+
+        const std::vector<ArmyEvent> trainEvents = Army::tickTraining(state, config, segMs);
+        for (const auto& ev : trainEvents) {
+            if (ev.type == "TRAIN_DONE") {
+                summary.troops_trained += 1;
+            }
+        }
+
+        const std::vector<ArmyEvent> healEvents = Army::tickHealing(state, config, segMs, true);
+        for (const auto& ev : healEvents) {
+            if (ev.type == "HEAL_DONE") {
+                summary.troops_healed += 1;
             }
         }
 

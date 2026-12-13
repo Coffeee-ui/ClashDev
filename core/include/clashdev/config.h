@@ -31,6 +31,19 @@ enum class TerrainType : uint8_t {
     GoldVein = 6
 };
 
+struct WeaponDef {
+    bool has_weapon = false;
+    int32_t damage = 0;
+    int32_t atk_spd_ms = 1000;
+    int32_t range_mt = 0;
+    int32_t min_range_mt = 0;
+    int32_t splash_radius_mt = 0;
+    int32_t armor_pierce_bp = 0;
+    std::string targets = "all";
+    int32_t proj_speed_mt_per_sec = 0;
+    std::string dmg_scale = "dmg_scale_bp";
+};
+
 struct BuildingDef {
     int32_t type_id = 0;
     std::string id;
@@ -46,6 +59,7 @@ struct BuildingDef {
     ResourceCost rebuild_cost;
     int32_t rebuild_time_sec = 0;
     int32_t invulnerable_floor_hp = 0;
+    WeaponDef weapon;
 
     bool hasTag(const std::string& tag) const;
 };
@@ -96,6 +110,12 @@ struct ConstantsConfig {
     int32_t map_w = 40;
     int32_t map_h = 40;
     int32_t raid_interval_sec = 1200;
+    int32_t call_early_after_sec = 300;
+    int32_t call_early_loot_bp = 11500;
+    int32_t raid_grace_after_modal_sec = 20;
+    int32_t raid_duration_cap_sec = 240;
+    int32_t battle_duration_sec = 180;
+    int32_t march_back_sec = 30;
     int32_t welcome_back_min_sec = 60;
     int64_t offline_max_process_sec = 2592000;
     int32_t builder_dispatch_delay_sec = 2;
@@ -105,10 +125,43 @@ struct ConstantsConfig {
     int32_t instant_finish_train_sec_per_gold = 240;
     int32_t instant_finish_hero_sec_per_gold = 120;
     int32_t instant_finish_min_gold = 1;
+    int32_t heal_full_sec = 120;
+    int32_t heal_food_pct_of_train_food = 20;
+    int32_t plunder_stock_pct = 10;
+    int32_t plunder_max_hours_of_production = 2;
+    int32_t raid_loot_normal_minutes = 10;
+    int32_t raid_loot_boss_minutes = 30;
+
+    std::map<std::string, int32_t> wave_mid_share_pct;
+    int32_t wave_floor_per_th = 250;
+    int32_t wave_ceil_per_th = 900;
+    int32_t wave_wall_score_cap_per_th = 300;
+    int32_t wave_spawn_interval_ticks = 4;
+    std::map<std::string, Rect> wave_spawn_edges;
+
+    int32_t ai_aggro_tiles = 7;
+    int32_t ai_leash_tiles = 12;
+    int32_t ai_retarget_ticks = 10;
+    int32_t ai_repath_ticks = 20;
+    int32_t ai_campaign_wake_tiles = 10;
+
+    int32_t xp_dmg_bp = 1500;
+    int32_t xp_tank_bp = 1000;
+    int32_t xp_kill_base = 15;
+    int32_t xp_survival_base = 40;
+    int32_t xp_retreat_mult_bp = 2500;
+    int32_t xp_win_mult_bp = 10000;
+
     std::map<std::string, ResourceCost> worker_hire_cost;
     int64_t worker_upgrade_food_base = 0;
     int32_t worker_upgrade_time_base_sec = 0;
     int32_t worker_max_concurrent_upgrades = 2;
+
+    int32_t barracks_housing_base = 12;
+    int32_t barracks_housing_per_level = 6;
+    int32_t barracks_queue_base = 4;
+    int32_t barracks_train_speedup_bp_per_level = 500;
+
     int32_t builder_hut_cost_n_scaling_bp = 16500;
 };
 
@@ -140,10 +193,90 @@ struct StarterConfig {
     bool tutorial_free_archer_tower = false;
 };
 
-struct UnitBaseDef {
+struct UnitDef {
+    int32_t type_id = 0;
+    std::string id;
+    std::string category = "combat";
+    bool has_levels = true;
+    std::vector<std::string> tags;
+    int32_t base_hp = 0;
+    int32_t base_dmg = 0;
+    int32_t atk_spd_ms = 1000;
+    int32_t range_mt = 1000;
+    int32_t move_spd_mt_per_sec = 2000;
+    int32_t armor_bp = 0;
+    int32_t threat_score = 0;
+    int32_t housing = 1;
+    int32_t unlock_barracks_lv = 1;
+    ResourceCost train_cost;
+    int32_t train_time_sec = 0;
+    int32_t proj_speed_mt_per_sec = 0;
+    int32_t bonus_vs_cavalry_bp = 10000;
+    int32_t bonus_vs_ranged_bp = 10000;
+    int32_t armor_pierce_bp = 0;
+    int32_t ranged_shield_block_bp = 0;
+    int32_t shield_arc_deg = 0;
+    std::string target_pref;
+
+    bool hasTag(const std::string& tag) const;
+};
+
+using UnitBaseDef = UnitDef;
+
+struct HeroDef {
+    int32_t type_id = 1;
+    int32_t base_hp = 850;
+    int32_t base_dmg = 55;
+    int32_t atk_spd_ms = 1100;
+    int32_t range_mt = 1200;
+    int32_t move_spd_mt_per_sec = 2400;
+    int32_t armor_bp = 3000;
+    int32_t xp_mult_bp = 12500;
+    int32_t threat_base = 180;
+    std::vector<std::string> tags;
+    int32_t rally_duration_ms = 8000;
+    int32_t rally_radius_mt = 6000;
+    int32_t rally_move_bonus_bp = 3000;
+    int32_t rally_atk_speed_bonus_bp = 2000;
+    int32_t rally_cooldown_ms = 45000;
+    int32_t recovery_ko_sec = 600;
+    int32_t recovery_full_heal_sec = 180;
+    int32_t gold_to_xp = 20;
+
+    bool hasTag(const std::string& tag) const;
+};
+
+struct MonsterDef {
     int32_t type_id = 0;
     std::string id;
     int32_t base_hp = 0;
+    int32_t hp_mult_bp = 10000;
+    int32_t base_dmg = 0;
+    int32_t atk_spd_ms = 1000;
+    int32_t range_mt = 1000;
+    int32_t move_spd_mt_per_sec = 2000;
+    int32_t armor_bp = 0;
+    int32_t threat_cost = 0;
+    int32_t earliest_wave = 1;
+    int32_t xp_tier_mult_bp = 10000;
+    std::vector<std::string> tags;
+    int32_t proj_speed_mt_per_sec = 0;
+    int32_t wall_defense_mult_bp = 10000;
+    int32_t cleave_radius_mt = 0;
+    int32_t cleave_pct = 0;
+    int32_t enrage_below_hp_pct = 0;
+    int32_t enrage_move_bonus_bp = 0;
+    int32_t enrage_atk_speed_bonus_bp = 0;
+    bool has_burn = false;
+    int32_t burn_radius_mt = 0;
+    int32_t burn_dps = 0;
+    int32_t burn_duration_ms = 0;
+    bool has_slam = false;
+    int32_t slam_every_ms = 0;
+    int32_t slam_radius_mt = 0;
+    int32_t slam_damage_pct = 0;
+
+    bool hasTag(const std::string& tag) const;
 };
 
 class GameConfig {
@@ -166,19 +299,32 @@ public:
 
     const BuildingDef& building(int32_t typeId) const;
     const BuildingDef* findBuilding(const std::string& type) const;
-    const UnitBaseDef* findUnit(const std::string& type) const;
-    int32_t heroBaseHp() const { return hero_base_hp_; }
+    const UnitDef* findUnit(const std::string& type) const;
+    const std::map<std::string, UnitDef>& allUnits() const { return units_by_name_; }
+    const HeroDef& hero() const { return hero_; }
+    int32_t heroBaseHp() const { return hero_.base_hp; }
+    const MonsterDef* findMonster(const std::string& type) const;
 
     const TownHallLimit& thLimit(int32_t thLevel) const;
     int32_t maxTownHallLevel() const { return max_th_level_; }
 
     TerrainType tileAt(int32_t x, int32_t y) const;
+    bool isWalkableTile(int32_t x, int32_t y) const;
     bool isFootprintInTerrain(int32_t x, int32_t y, int32_t w, int32_t h, TerrainType expected) const;
     bool isAdjacentToTerrain(int32_t x, int32_t y, int32_t w, int32_t h, TerrainType target) const;
 
     ResourceCost scaledCost(const std::string& type, int32_t targetLevel) const;
     int32_t scaledBuildTimeSec(const std::string& type, int32_t targetLevel) const;
     int32_t scaledHp(const std::string& type, int32_t level) const;
+    int32_t scaledDefenseDmg(const std::string& type, int32_t level) const;
+
+    int32_t scaledUnitHp(const std::string& type, int32_t level) const;
+    int32_t scaledUnitDmg(const std::string& type, int32_t level) const;
+    int32_t scaledHeroHp(int32_t level) const;
+    int32_t scaledHeroDmg(int32_t level) const;
+    int32_t scaledMonsterHp(const std::string& type, int32_t level) const;
+    int32_t scaledMonsterDmg(const std::string& type, int32_t level) const;
+    int64_t cumulativeXpForLevel(int32_t level) const;
 
     ResourceCost builderHutCost(int32_t hutNumber) const;
     int32_t builderHutTimeSec(int32_t hutNumber) const;
@@ -207,8 +353,9 @@ private:
     std::map<int32_t, std::string> building_names_by_id_;
     BuildingDef empty_building_;
 
-    std::map<std::string, UnitBaseDef> units_by_name_;
-    int32_t hero_base_hp_ = 0;
+    std::map<std::string, UnitDef> units_by_name_;
+    HeroDef hero_;
+    std::map<std::string, MonsterDef> monsters_by_name_;
 
     std::map<int32_t, TownHallLimit> th_limits_;
     int32_t max_th_level_ = 1;

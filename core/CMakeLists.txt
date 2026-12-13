@@ -16,6 +16,10 @@ set(CLASHDEV_CORE_SOURCES
     src/save_codec.cpp
     src/economy.cpp
     src/builder_queue.cpp
+    src/army.cpp
+    src/pathfinding.cpp
+    src/wave_director.cpp
+    src/battle.cpp
     src/offline.cpp
     src/engine.cpp
 )
@@ -64,6 +68,9 @@ if(CLASHDEV_BUILD_TESTS)
         tests/builder_queue_test.cpp
         tests/save_and_migration_test.cpp
         tests/render_buffer_test.cpp
+        tests/army_test.cpp
+        tests/pathfinding_and_battle_test.cpp
+        tests/wave_director_test.cpp
     )
     target_link_libraries(clashdev_tests PRIVATE clashdev_core GTest::gtest_main)
     target_compile_definitions(clashdev_tests PRIVATE
