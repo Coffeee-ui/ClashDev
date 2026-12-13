@@ -294,4 +294,50 @@ sealed class EngineCommand {
             }
         }.toString()
     }
+
+    data class BattleBeginLan(
+        val snapshotJson: String,
+        val seed: String,
+        val epochMs: Long = 0L,
+        val battleId: String = "",
+    ) : EngineCommand() {
+        override fun toJsonString(): String = buildJsonObject {
+            put("cmd", "BATTLE_BEGIN_LAN")
+            put("snapshot", snapshotJson)
+            put("seed", seed)
+            if (epochMs > 0L) {
+                put("epoch_ms", epochMs)
+            }
+            if (battleId.isNotEmpty()) {
+                put("battle_id", battleId)
+            }
+        }.toString()
+    }
+
+    data class LanResultApplied(
+        val accepted: Boolean,
+        val battleId: String,
+        val shieldUntilEpochMs: Long = 0L,
+        val role: String = "attacker",
+        val defenderId: String = "",
+        val stars: Int = 0,
+        val epochMs: Long = 0L,
+    ) : EngineCommand() {
+        override fun toJsonString(): String = buildJsonObject {
+            put("cmd", "LAN_RESULT_APPLIED")
+            put("accepted", accepted)
+            put("battle_id", battleId)
+            put("shield_until_epoch_ms", shieldUntilEpochMs)
+            put("role", role)
+            if (defenderId.isNotEmpty()) {
+                put("defender_id", defenderId)
+            }
+            if (role != "defender") {
+                put("stars", stars)
+            }
+            if (epochMs > 0L) {
+                put("epoch_ms", epochMs)
+            }
+        }.toString()
+    }
 }
