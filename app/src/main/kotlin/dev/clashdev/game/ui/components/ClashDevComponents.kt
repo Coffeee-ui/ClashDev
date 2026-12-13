@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -158,6 +156,15 @@ fun campaignLevelNameRes(levelId: Int): Int = when (levelId) {
     else -> R.string.name_level_1
 }
 
+fun crestAssetKey(crestId: String): String = when (crestId) {
+    "axe_01" -> "ui/crests/crest_axe_01"
+    "crown_01" -> "ui/crests/crest_crown_01"
+    "wolf_01" -> "ui/crests/crest_wolf_01"
+    "tower_01" -> "ui/crests/crest_tower_01"
+    "flame_01" -> "ui/crests/crest_flame_01"
+    else -> "ui/crests/crest_shield_01"
+}
+
 @DrawableRes
 fun unitBadgeIconRes(type: String): Int = when (type) {
     "hero" -> R.drawable.ic_crest_crown
@@ -181,10 +188,10 @@ fun StarRatingRow(
     ) {
         for (i in 1..3) {
             val earned = i <= stars
-            Text(
-                text = if (earned) "★" else "☆",
-                style = ClashDevTheme.typography.cardTitle,
-                color = if (earned) ClashDevColors.accentGold else ClashDevColors.textSecondary,
+            UiAssetIcon(
+                assetKey = if (earned) "ui/icons/icon_star_on" else "ui/icons/icon_star_off",
+                contentDescription = null,
+                size = ClashDevDimens.iconSm,
             )
         }
         if (showCountLabel) {
@@ -205,13 +212,13 @@ fun BattleTroopCard(
     modifier: Modifier = Modifier,
 ) {
     val depleted = card.remaining <= 0
-    val liftY = if (selected && !depleted) -ClashDevDimens.sm else ClashDevDimens.xs * 0f
+    val liftY = if (selected && !depleted) -ClashDevDimens.sm else ClashDevDimens.zero
     val borderColor = when {
         selected && !depleted -> ClashDevColors.accentPrimary
         card.isHero -> ClashDevColors.borderGold
-        else -> ClashDevColors.borderDefault
+        else -> ClashDevColors.borderStone
     }
-    val borderWidth = if (selected && !depleted) ClashDevDimens.strokeGold else ClashDevDimens.strokeThin
+    val borderWidth = if (selected && !depleted) ClashDevDimens.strokeGold else ClashDevDimens.strokeCard
 
     Surface(
         modifier = modifier
@@ -221,7 +228,8 @@ fun BattleTroopCard(
             .clip(ClashDevShapes.card)
             .clickable(enabled = !depleted, onClick = onClick),
         shape = ClashDevShapes.card,
-        color = if (card.isHero) ClashDevColors.surfacePanel else ClashDevColors.surfaceCard,
+        color = if (card.isHero) ClashDevColors.surfaceStone else ClashDevColors.surfaceCard,
+        shadowElevation = ClashDevDimens.shadowElevation,
         border = BorderStroke(borderWidth, borderColor),
     ) {
         Box(
@@ -245,12 +253,21 @@ fun BattleTroopCard(
                 modifier = Modifier.align(Alignment.Center),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Icon(
-                    painter = painterResource(unitBadgeIconRes(card.type)),
-                    contentDescription = stringResource(unitNameRes(card.type)),
-                    tint = if (card.isHero) ClashDevColors.accentGold else ClashDevColors.textPrimary,
-                    modifier = Modifier.size(ClashDevDimens.iconMd),
-                )
+                val portrait = rememberUiAssetBitmap(card.type)
+                if (portrait != null) {
+                    UiAssetIcon(
+                        assetKey = card.type,
+                        contentDescription = stringResource(unitNameRes(card.type)),
+                        size = ClashDevDimens.iconThumb,
+                    )
+                } else {
+                    Icon(
+                        painter = painterResource(unitBadgeIconRes(card.type)),
+                        contentDescription = stringResource(unitNameRes(card.type)),
+                        tint = if (card.isHero) ClashDevColors.accentGold else ClashDevColors.textPrimary,
+                        modifier = Modifier.size(ClashDevDimens.iconMd),
+                    )
+                }
                 Text(
                     text = stringResource(unitNameRes(card.type)),
                     style = ClashDevTheme.typography.microBadge,
@@ -335,6 +352,7 @@ fun StatusBadgePill(
     borderColor: Color = ClashDevColors.borderGold,
     containerColor: Color = ClashDevColors.surfacePanelTranslucent,
     textColor: Color = ClashDevColors.textPrimary,
+    iconAssetKey: String? = null,
     onClick: (() -> Unit)? = null,
 ) {
     val pill: @Composable (Modifier) -> Unit = { m ->
@@ -342,12 +360,21 @@ fun StatusBadgePill(
             modifier = m.height(ClashDevDimens.statusPillHeight),
             shape = ClashDevShapes.pill,
             color = containerColor,
+            shadowElevation = ClashDevDimens.shadowElevation,
             border = BorderStroke(ClashDevDimens.strokeThin, borderColor),
         ) {
-            Box(
+            Row(
                 modifier = Modifier.padding(horizontal = ClashDevDimens.md),
-                contentAlignment = Alignment.Center,
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.xs),
             ) {
+                if (iconAssetKey != null) {
+                    UiAssetIcon(
+                        assetKey = iconAssetKey,
+                        contentDescription = null,
+                        size = ClashDevDimens.iconSm,
+                    )
+                }
                 Text(
                     text = text,
                     style = ClashDevTheme.typography.hudCounter,
@@ -381,39 +408,49 @@ fun ResourcePillBar(
     modifier: Modifier = Modifier,
 ) {
     var showRates by remember { mutableStateOf(false) }
-    Row(
+    Column(
         modifier = modifier.clickable { showRates = !showRates },
-        horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.sm),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(ClashDevDimens.xs),
+        horizontalAlignment = Alignment.End,
     ) {
-        ResourcePill(
-            label = stringResource(R.string.res_wood),
-            amount = resources.wood,
-            rateHr = resources.woodRateHr,
-            showRate = showRates,
-            dotColor = ClashDevColors.resWood,
-        )
-        ResourcePill(
-            label = stringResource(R.string.res_stone),
-            amount = resources.stone,
-            rateHr = resources.stoneRateHr,
-            showRate = showRates,
-            dotColor = ClashDevColors.resStone,
-        )
-        ResourcePill(
-            label = stringResource(R.string.res_food),
-            amount = resources.food,
-            rateHr = resources.foodRateHr,
-            showRate = showRates,
-            dotColor = ClashDevColors.resFood,
-        )
-        ResourcePill(
-            label = stringResource(R.string.res_gold),
-            amount = resources.gold,
-            rateHr = resources.goldRateHr,
-            showRate = showRates,
-            dotColor = ClashDevColors.resGold,
-        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ResourcePill(
+                label = stringResource(R.string.res_wood),
+                amount = resources.wood,
+                rateHr = resources.woodRateHr,
+                showRate = showRates,
+                iconKey = "ui/icons/res_wood",
+            )
+            ResourcePill(
+                label = stringResource(R.string.res_stone),
+                amount = resources.stone,
+                rateHr = resources.stoneRateHr,
+                showRate = showRates,
+                iconKey = "ui/icons/res_stone",
+            )
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ResourcePill(
+                label = stringResource(R.string.res_food),
+                amount = resources.food,
+                rateHr = resources.foodRateHr,
+                showRate = showRates,
+                iconKey = "ui/icons/res_food",
+            )
+            ResourcePill(
+                label = stringResource(R.string.res_gold),
+                amount = resources.gold,
+                rateHr = resources.goldRateHr,
+                showRate = showRates,
+                iconKey = "ui/icons/res_gold",
+            )
+        }
     }
 }
 
@@ -423,23 +460,23 @@ private fun ResourcePill(
     amount: Long,
     rateHr: Long,
     showRate: Boolean,
-    dotColor: Color,
+    iconKey: String,
 ) {
     Surface(
         shape = ClashDevShapes.pill,
-        color = ClashDevColors.surfacePanelTranslucent,
-        border = BorderStroke(ClashDevDimens.strokeThin, ClashDevColors.borderDefault),
+        color = ClashDevColors.surfaceStone.copy(alpha = 0.94f),
+        shadowElevation = ClashDevDimens.shadowElevation,
+        border = BorderStroke(ClashDevDimens.strokeThin, ClashDevColors.borderStone),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = ClashDevDimens.md, vertical = ClashDevDimens.xs),
+            modifier = Modifier.padding(horizontal = ClashDevDimens.sm, vertical = ClashDevDimens.xs),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.xs),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(ClashDevDimens.resDotSize)
-                    .clip(ClashDevShapes.pill)
-                    .background(dotColor),
+            UiAssetIcon(
+                assetKey = iconKey,
+                contentDescription = label,
+                size = ClashDevDimens.iconSm,
             )
             Column {
                 Text(
@@ -471,29 +508,52 @@ fun ThumbActionButton(
     modifier: Modifier = Modifier,
     highlighted: Boolean = false,
     enabled: Boolean = true,
+    assetKey: String? = null,
 ) {
+    val resolvedAssetKey = assetKey ?: when (iconRes) {
+        R.drawable.ic_army -> "ui/icons/icon_army"
+        R.drawable.ic_build -> "ui/icons/icon_build"
+        R.drawable.ic_attack -> "ui/icons/icon_attack"
+        R.drawable.ic_edit -> "ui/icons/icon_edit"
+        R.drawable.ic_settings -> "ui/icons/icon_settings"
+        else -> null
+    }
     val border = if (highlighted) ClashDevColors.accentPrimary else ClashDevColors.borderGold
-    val bg = if (enabled) ClashDevColors.surfacePanelTranslucent else ClashDevColors.surfaceCardMuted
-    Surface(
+    val bg = if (enabled) ClashDevColors.surfaceStone.copy(alpha = 0.95f) else ClashDevColors.surfaceCardMuted
+    val lip = if (enabled) (if (highlighted) ClashDevColors.lipEmerald else ClashDevColors.lipGold) else ClashDevColors.bevelShadow
+    Box(
         modifier = modifier
             .size(ClashDevDimens.thumbButtonSize)
             .alpha(if (enabled) 1f else 0.55f)
-            .clickable(enabled = enabled, onClick = onClick),
-        shape = ClashDevShapes.thumbButton,
-        color = bg,
-        border = BorderStroke(ClashDevDimens.strokeGold, border),
+            .clip(ClashDevShapes.thumbButton)
+            .background(lip)
+            .border(ClashDevDimens.strokeGold, border, ClashDevShapes.thumbButton)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(bottom = ClashDevDimens.bevelLip),
     ) {
         Column(
-            modifier = Modifier.padding(ClashDevDimens.xs),
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = ClashDevDimens.thumbButtonSize - ClashDevDimens.bevelLip)
+                .background(bg)
+                .padding(ClashDevDimens.xs),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            Icon(
-                painter = painterResource(iconRes),
-                contentDescription = label,
-                tint = ClashDevColors.accentGold,
-                modifier = Modifier.size(ClashDevDimens.iconThumb),
-            )
+            if (resolvedAssetKey != null && rememberUiAssetBitmap(resolvedAssetKey) != null) {
+                UiAssetIcon(
+                    assetKey = resolvedAssetKey,
+                    contentDescription = label,
+                    size = ClashDevDimens.iconThumb,
+                )
+            } else {
+                Icon(
+                    painter = painterResource(iconRes),
+                    contentDescription = label,
+                    tint = ClashDevColors.accentGold,
+                    modifier = Modifier.size(ClashDevDimens.iconThumb),
+                )
+            }
             Text(
                 text = label,
                 style = ClashDevTheme.typography.microBadge,
@@ -516,31 +576,24 @@ fun TactilePrimaryButton(
     containerColor: Color = ClashDevColors.accentPrimary,
     contentColor: Color = ClashDevColors.textPrimary,
     disabledReason: String? = null,
+    iconAssetKey: String? = null,
 ) {
+    val tone = when (containerColor) {
+        ClashDevColors.accentGold -> TactileButtonTone.GOLD
+        ClashDevColors.accentDanger -> TactileButtonTone.CRIMSON
+        ClashDevColors.accentLan -> TactileButtonTone.CYAN
+        ClashDevColors.surfaceCard, ClashDevColors.surfacePanel, ClashDevColors.surfaceStone -> TactileButtonTone.STONE
+        else -> TactileButtonTone.EMERALD
+    }
     Column(modifier = modifier) {
-        Button(
+        TactileBevelButton(
+            text = text,
             onClick = onClick,
+            modifier = Modifier.fillMaxWidth(),
+            tone = tone,
             enabled = enabled,
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = ClashDevDimens.buttonHeight),
-            shape = ClashDevShapes.card,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = containerColor,
-                contentColor = contentColor,
-                disabledContainerColor = ClashDevColors.surfaceCardMuted,
-                disabledContentColor = ClashDevColors.textSecondary,
-            ),
-            contentPadding = PaddingValues(horizontal = ClashDevDimens.md, vertical = ClashDevDimens.sm),
-        ) {
-            Text(
-                text = text,
-                style = ClashDevTheme.typography.cardTitle,
-                color = if (enabled) contentColor else ClashDevColors.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+            iconAssetKey = iconAssetKey,
+        )
         if (!enabled && !disabledReason.isNullOrEmpty()) {
             Spacer(modifier = Modifier.height(ClashDevDimens.xs))
             Text(
@@ -559,29 +612,10 @@ fun CostSummaryRow(cost: CostUi, modifier: Modifier = Modifier) {
         horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (cost.wood > 0L) CostChip(stringResource(R.string.res_wood), cost.wood, ClashDevColors.resWood)
-        if (cost.stone > 0L) CostChip(stringResource(R.string.res_stone), cost.stone, ClashDevColors.resStone)
-        if (cost.food > 0L) CostChip(stringResource(R.string.res_food), cost.food, ClashDevColors.resFood)
-        if (cost.gold > 0L) CostChip(stringResource(R.string.res_gold), cost.gold, ClashDevColors.resGold)
-    }
-}
-
-@Composable
-private fun CostChip(label: String, value: Long, color: Color) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.xs),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(ClashDevDimens.resDotSize)
-                .clip(ClashDevShapes.pill)
-                .background(color),
-        )
-        Text(
-            text = "$label $value",
-            style = ClashDevTheme.typography.microBadge,
-        )
+        if (cost.wood > 0L) ResourceCostChip("ui/icons/res_wood", cost.wood.toString(), contentDescription = stringResource(R.string.res_wood))
+        if (cost.stone > 0L) ResourceCostChip("ui/icons/res_stone", cost.stone.toString(), contentDescription = stringResource(R.string.res_stone))
+        if (cost.food > 0L) ResourceCostChip("ui/icons/res_food", cost.food.toString(), contentDescription = stringResource(R.string.res_food))
+        if (cost.gold > 0L) ResourceCostChip("ui/icons/res_gold", cost.gold.toString(), contentDescription = stringResource(R.string.res_gold))
     }
 }
 
@@ -597,103 +631,99 @@ fun BuilderProgressCard(
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    StoneCardFrame(
         modifier = modifier.fillMaxWidth(),
-        shape = ClashDevShapes.card,
-        color = ClashDevColors.surfaceCard,
-        border = BorderStroke(ClashDevDimens.strokeCard, ClashDevColors.borderDefault),
+        goldBorder = !project.paused,
+        contentPadding = PaddingValues(ClashDevDimens.md),
     ) {
-        Column(modifier = Modifier.padding(ClashDevDimens.md)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.xs),
             ) {
+                UiAssetIcon(
+                    assetKey = "ui/icons/icon_builder",
+                    contentDescription = null,
+                    size = ClashDevDimens.iconSm,
+                )
                 Text(
                     text = "${stringResource(buildingNameRes(project.buildingType))} (${stringResource(R.string.level_fmt, project.targetLevel)})",
                     style = ClashDevTheme.typography.cardTitle,
                 )
-                Text(
-                    text = formatDurationSec(project.displayRemainingSec),
-                    style = ClashDevTheme.typography.hudCounter,
-                    color = ClashDevColors.accentAmber,
-                )
             }
-            Spacer(modifier = Modifier.height(ClashDevDimens.xs))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(ClashDevDimens.progressHeight)
-                    .clip(ClashDevShapes.pill)
-                    .background(ClashDevColors.surfaceCardMuted),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(if (project.paused) 0.2f else 0.65f)
-                        .height(ClashDevDimens.progressHeight)
-                        .clip(ClashDevShapes.pill)
-                        .background(if (project.paused) ClashDevColors.textSecondary else ClashDevColors.accentAmber),
-                )
-            }
-            Spacer(modifier = Modifier.height(ClashDevDimens.sm))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+            Text(
+                text = formatDurationSec(project.displayRemainingSec),
+                style = ClashDevTheme.typography.hudCounter,
+                color = ClashDevColors.accentAmber,
+            )
+        }
+        Spacer(modifier = Modifier.height(ClashDevDimens.xs))
+        BeveledProgressBar(
+            progress = if (project.paused) 0.2f else 0.65f,
+            fillColor = if (project.paused) ClashDevColors.textSecondary else ClashDevColors.accentAmber,
+        )
+        Spacer(modifier = Modifier.height(ClashDevDimens.sm))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(
+                    R.string.builders_assigned_fmt,
+                    project.assignedBuilderIds.joinToString(", "),
+                ),
+                style = ClashDevTheme.typography.microBadge,
+                color = ClashDevColors.textSecondary,
+            )
+            Surface(
+                shape = ClashDevShapes.pill,
+                color = ClashDevColors.accentAmber,
             ) {
                 Text(
-                    text = stringResource(
-                        R.string.builders_assigned_fmt,
-                        project.assignedBuilderIds.joinToString(", "),
-                    ),
+                    text = stringResource(R.string.speed_mult_fmt, project.speedBp / 10000f),
                     style = ClashDevTheme.typography.microBadge,
-                    color = ClashDevColors.textSecondary,
-                )
-                Surface(
-                    shape = ClashDevShapes.pill,
-                    color = ClashDevColors.accentAmber,
-                ) {
-                    Text(
-                        text = stringResource(R.string.speed_mult_fmt, project.speedBp / 10000f),
-                        style = ClashDevTheme.typography.microBadge,
-                        color = ClashDevColors.textOnGold,
-                        modifier = Modifier.padding(horizontal = ClashDevDimens.sm, vertical = ClashDevDimens.xs),
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(ClashDevDimens.sm))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.sm),
-            ) {
-                SmallActionPill(
-                    text = stringResource(R.string.btn_add_builder),
-                    enabled = canAddBuilder,
-                    bg = ClashDevColors.surfacePanel,
-                    border = ClashDevColors.borderGold,
-                    textColor = ClashDevColors.textPrimary,
-                    onClick = onAddBuilder,
-                    modifier = Modifier.weight(1f),
-                )
-                SmallActionPill(
-                    text = stringResource(R.string.finish_x_gold, project.finishGold),
-                    enabled = true,
-                    bg = ClashDevColors.accentGold,
-                    border = ClashDevColors.borderGold,
-                    textColor = ClashDevColors.textOnGold,
-                    onClick = onFinishNow,
-                    modifier = Modifier.weight(1f),
-                )
-                SmallActionPill(
-                    text = stringResource(R.string.btn_cancel_active),
-                    enabled = true,
-                    bg = ClashDevColors.surfacePanel,
-                    border = ClashDevColors.accentDanger,
-                    textColor = ClashDevColors.accentDanger,
-                    onClick = onCancel,
-                    modifier = Modifier.weight(1f),
+                    color = ClashDevColors.textOnGold,
+                    modifier = Modifier.padding(horizontal = ClashDevDimens.sm, vertical = ClashDevDimens.xs),
                 )
             }
+        }
+        Spacer(modifier = Modifier.height(ClashDevDimens.sm))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.sm),
+        ) {
+            SmallActionPill(
+                text = stringResource(R.string.btn_add_builder),
+                enabled = canAddBuilder,
+                bg = ClashDevColors.surfacePanel,
+                border = ClashDevColors.borderGold,
+                textColor = ClashDevColors.textPrimary,
+                onClick = onAddBuilder,
+                modifier = Modifier.weight(1f),
+            )
+            SmallActionPill(
+                text = stringResource(R.string.finish_x_gold, project.finishGold),
+                enabled = true,
+                bg = ClashDevColors.accentGold,
+                border = ClashDevColors.borderGold,
+                textColor = ClashDevColors.textOnGold,
+                onClick = onFinishNow,
+                modifier = Modifier.weight(1f),
+            )
+            SmallActionPill(
+                text = stringResource(R.string.btn_cancel_active),
+                enabled = true,
+                bg = ClashDevColors.surfacePanel,
+                border = ClashDevColors.accentDanger,
+                textColor = ClashDevColors.accentDanger,
+                onClick = onCancel,
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }

@@ -10,21 +10,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import dev.clashdev.game.R
 import dev.clashdev.game.lan.LanVisitUiState
 import dev.clashdev.game.ui.components.SmallActionPill
 import dev.clashdev.game.ui.components.StatusBadgePill
-import dev.clashdev.game.ui.components.crestDrawableRes
+import dev.clashdev.game.ui.components.UiAssetIcon
+import dev.clashdev.game.ui.components.crestAssetKey
 import dev.clashdev.game.ui.components.crestLabelRes
 import dev.clashdev.game.ui.theme.ClashDevColors
 import dev.clashdev.game.ui.theme.ClashDevDimens
@@ -69,11 +67,10 @@ fun VisitOverlay(
                         horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.sm),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(
-                            painter = painterResource(crestDrawableRes(visitState.crestId)),
+                        UiAssetIcon(
+                            assetKey = crestAssetKey(visitState.crestId),
                             contentDescription = stringResource(crestLabelRes(visitState.crestId)),
-                            tint = ClashDevColors.accentLan,
-                            modifier = Modifier.size(ClashDevDimens.iconMd),
+                            size = ClashDevDimens.portraitSm,
                         )
                         Column {
                             Text(

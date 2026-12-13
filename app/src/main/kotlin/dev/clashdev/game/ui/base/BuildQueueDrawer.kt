@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -15,21 +16,22 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import dev.clashdev.game.R
 import dev.clashdev.game.engine.QueueEntryUi
 import dev.clashdev.game.engine.QueueUiState
 import dev.clashdev.game.ui.components.BuilderProgressCard
 import dev.clashdev.game.ui.components.CostSummaryRow
+import dev.clashdev.game.ui.components.ParchmentBannerHeader
 import dev.clashdev.game.ui.components.SmallActionPill
+import dev.clashdev.game.ui.components.StoneCardFrame
+import dev.clashdev.game.ui.components.UiAssetIcon
 import dev.clashdev.game.ui.components.buildingNameRes
 import dev.clashdev.game.ui.theme.ClashDevColors
 import dev.clashdev.game.ui.theme.ClashDevDimens
@@ -59,35 +61,31 @@ fun BuildQueueDrawer(
                 .width(ClashDevDimens.drawerWidth)
                 .fillMaxHeight(),
             shape = ClashDevShapes.drawer,
-            color = ClashDevColors.surfacePanelTranslucent,
+            color = ClashDevColors.surfaceStone.copy(alpha = 0.96f),
+            shadowElevation = ClashDevDimens.shadowElevation,
             border = BorderStroke(ClashDevDimens.strokeGold, ClashDevColors.borderGold),
         ) {
             Column(modifier = Modifier.padding(ClashDevDimens.md)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(
-                            R.string.slots_fmt,
-                            queueState.waitingCount,
-                            queueState.queueCapacity,
-                        ),
-                        style = ClashDevTheme.typography.sectionHeader,
-                        color = ClashDevColors.accentGold,
-                    )
-                    IconButton(
-                        onClick = onClose,
-                        modifier = Modifier.size(ClashDevDimens.minTouchTarget),
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_close),
-                            contentDescription = stringResource(R.string.btn_close),
-                            tint = ClashDevColors.textPrimary,
-                        )
-                    }
-                }
+                ParchmentBannerHeader(
+                    title = stringResource(
+                        R.string.slots_fmt,
+                        queueState.waitingCount,
+                        queueState.queueCapacity,
+                    ),
+                    leadingAssetKey = "ui/icons/icon_queue",
+                    trailing = {
+                        IconButton(
+                            onClick = onClose,
+                            modifier = Modifier.size(ClashDevDimens.minTouchTarget),
+                        ) {
+                            UiAssetIcon(
+                                assetKey = "ui/icons/icon_close",
+                                contentDescription = stringResource(R.string.btn_close),
+                                size = ClashDevDimens.iconMd,
+                            )
+                        }
+                    },
+                )
 
                 Spacer(modifier = Modifier.height(ClashDevDimens.sm))
                 LazyColumn(
@@ -98,7 +96,7 @@ fun BuildQueueDrawer(
                         Text(
                             text = stringResource(R.string.drawer_active_projects),
                             style = ClashDevTheme.typography.sectionHeader,
-                            color = ClashDevColors.textSecondary,
+                            color = ClashDevColors.accentGold,
                         )
                     }
                     if (queueState.activeProjects.isEmpty()) {
@@ -134,7 +132,7 @@ fun BuildQueueDrawer(
                         Text(
                             text = stringResource(R.string.drawer_upcoming_queue),
                             style = ClashDevTheme.typography.sectionHeader,
-                            color = ClashDevColors.textSecondary,
+                            color = ClashDevColors.accentGold,
                         )
                     }
                     if (queueState.upgradeQueue.isEmpty()) {
@@ -175,16 +173,11 @@ private fun UpcomingQueueCard(
     onMoveUp: () -> Unit,
     onCancel: () -> Unit,
 ) {
-    Surface(
+    StoneCardFrame(
         modifier = Modifier.fillMaxWidth(),
-        shape = ClashDevShapes.card,
-        color = ClashDevColors.surfaceCard,
-        border = BorderStroke(ClashDevDimens.strokeCard, ClashDevColors.borderDefault),
+        contentPadding = PaddingValues(ClashDevDimens.md),
     ) {
-        Column(
-            modifier = Modifier.padding(ClashDevDimens.md),
-            verticalArrangement = Arrangement.spacedBy(ClashDevDimens.xs),
-        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(ClashDevDimens.xs)) {
             Text(
                 text = "#${index + 1} ${stringResource(buildingNameRes(entry.buildingType))} (${stringResource(R.string.level_fmt, entry.targetLevel)})",
                 style = ClashDevTheme.typography.cardTitle,

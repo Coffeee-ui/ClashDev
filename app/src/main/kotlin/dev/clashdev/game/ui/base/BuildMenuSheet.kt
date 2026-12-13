@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -29,11 +29,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import dev.clashdev.game.R
 import dev.clashdev.game.engine.BuildMenuItemUi
 import dev.clashdev.game.ui.components.CostSummaryRow
+import dev.clashdev.game.ui.components.StoneCardFrame
+import dev.clashdev.game.ui.components.UiAssetIcon
 import dev.clashdev.game.ui.components.buildingNameRes
 import dev.clashdev.game.ui.components.errorStringRes
 import dev.clashdev.game.ui.theme.ClashDevColors
@@ -59,7 +60,8 @@ fun BuildMenuSheet(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = ClashDevShapes.bottomSheet,
-        color = ClashDevColors.surfacePanelTranslucent,
+        color = ClashDevColors.surfaceStone.copy(alpha = 0.96f),
+        shadowElevation = ClashDevDimens.shadowElevation,
         border = BorderStroke(ClashDevDimens.strokeGold, ClashDevColors.borderGold),
     ) {
         Column(modifier = Modifier.padding(ClashDevDimens.md)) {
@@ -85,7 +87,7 @@ fun BuildMenuSheet(
                                 .background(if (selected) ClashDevColors.surfaceCard else ClashDevColors.surfaceCardMuted)
                                 .border(
                                     width = if (selected) ClashDevDimens.strokeGold else ClashDevDimens.strokeThin,
-                                    color = if (selected) ClashDevColors.borderGold else ClashDevColors.borderDefault,
+                                    color = if (selected) ClashDevColors.borderGold else ClashDevColors.borderStone,
                                     shape = ClashDevShapes.card,
                                 )
                                 .clickable { activeTab = tab }
@@ -104,10 +106,10 @@ fun BuildMenuSheet(
                     onClick = onClose,
                     modifier = Modifier.size(ClashDevDimens.minTouchTarget),
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_close),
+                    UiAssetIcon(
+                        assetKey = "ui/icons/icon_close",
                         contentDescription = stringResource(R.string.btn_close),
-                        tint = ClashDevColors.textPrimary,
+                        size = ClashDevDimens.iconMd,
                     )
                 }
             }
@@ -115,21 +117,14 @@ fun BuildMenuSheet(
             Spacer(modifier = Modifier.height(ClashDevDimens.sm))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.md)) {
                 items(filtered, key = { it.type }) { item ->
-                    Surface(
+                    StoneCardFrame(
                         modifier = Modifier
                             .alpha(if (item.enabled) 1f else 0.65f)
                             .clickable(enabled = item.enabled) { onSelectItem(item) },
-                        shape = ClashDevShapes.card,
-                        color = if (item.enabled) ClashDevColors.surfaceCard else ClashDevColors.surfaceCardMuted,
-                        border = BorderStroke(
-                            ClashDevDimens.strokeCard,
-                            if (item.enabled) ClashDevColors.borderDefault else ClashDevColors.accentDanger,
-                        ),
+                        goldBorder = item.enabled,
+                        contentPadding = PaddingValues(ClashDevDimens.md),
                     ) {
-                        Column(
-                            modifier = Modifier.padding(ClashDevDimens.md),
-                            verticalArrangement = Arrangement.spacedBy(ClashDevDimens.xs),
-                        ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(ClashDevDimens.xs)) {
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.sm),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -145,21 +140,30 @@ fun BuildMenuSheet(
                                 )
                             }
                             CostSummaryRow(cost = item.cost)
-                            Text(
-                                text = stringResource(R.string.build_time_fmt, item.buildTimeSec),
-                                style = ClashDevTheme.typography.microBadge,
-                                color = ClashDevColors.textSecondary,
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.xs),
+                            ) {
+                                UiAssetIcon(
+                                    assetKey = "ui/icons/icon_timer",
+                                    contentDescription = null,
+                                    size = ClashDevDimens.iconSm,
+                                )
+                                Text(
+                                    text = stringResource(R.string.build_time_fmt, item.buildTimeSec),
+                                    style = ClashDevTheme.typography.microBadge,
+                                    color = ClashDevColors.textSecondary,
+                                )
+                            }
                             if (!item.enabled && item.disabledReason.isNotEmpty()) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.xs),
                                 ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_lock),
+                                    UiAssetIcon(
+                                        assetKey = "ui/icons/icon_lock",
                                         contentDescription = stringResource(R.string.err_locked),
-                                        tint = ClashDevColors.accentDanger,
-                                        modifier = Modifier.size(ClashDevDimens.iconSm),
+                                        size = ClashDevDimens.iconSm,
                                     )
                                     Text(
                                         text = stringResource(errorStringRes(item.disabledReason)),

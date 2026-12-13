@@ -9,3 +9,5 @@ local.properties
 *.jks
 .vs/
 out/
+__pycache__/
+*.pyc

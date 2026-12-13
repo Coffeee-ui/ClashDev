@@ -1,25 +1,28 @@
 package dev.clashdev.game.ui.loading
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import dev.clashdev.game.R
+import dev.clashdev.game.ui.components.BeveledProgressBar
+import dev.clashdev.game.ui.components.ParchmentBannerHeader
+import dev.clashdev.game.ui.components.StoneCardFrame
+import dev.clashdev.game.ui.components.rememberUiBackgroundBitmap
 import dev.clashdev.game.ui.theme.ClashDevColors
 import dev.clashdev.game.ui.theme.ClashDevDimens
 import dev.clashdev.game.ui.theme.ClashDevShapes
@@ -44,56 +47,59 @@ fun SplashLoaderScreen(
         listOf(R.string.loading_tip_1, R.string.loading_tip_2, R.string.loading_tip_3).random()
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(ClashDevColors.surfaceCanvas),
         contentAlignment = Alignment.Center,
     ) {
-        Surface(
+        val density = LocalDensity.current
+        val maxW = with(density) { maxWidth.roundToPx() }
+        val maxH = with(density) { maxHeight.roundToPx() }
+        val bgBmp = rememberUiBackgroundBitmap("ui/backgrounds/splash_siege_bg", maxW, maxH)
+        if (bgBmp != null) {
+            Image(
+                bitmap = bgBmp,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(ClashDevColors.scrimDark),
+            )
+        }
+
+        StoneCardFrame(
             modifier = Modifier.width(ClashDevDimens.splashCardWidth),
+            goldBorder = true,
             shape = ClashDevShapes.modal,
-            color = ClashDevColors.surfacePanel,
-            border = BorderStroke(ClashDevDimens.strokeGold, ClashDevColors.borderGold),
+            contentPadding = PaddingValues(ClashDevDimens.xl),
         ) {
-            Column(
-                modifier = Modifier.padding(ClashDevDimens.xl),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Text(
-                    text = stringResource(R.string.loading_title),
-                    style = ClashDevTheme.typography.displayTitle,
-                    color = ClashDevColors.accentGold,
-                )
-                Spacer(modifier = Modifier.height(ClashDevDimens.lg))
-                Box(
-                    modifier = Modifier
-                        .width(ClashDevDimens.splashProgressWidth)
-                        .height(ClashDevDimens.progressHeight)
-                        .clip(ClashDevShapes.pill)
-                        .background(ClashDevColors.surfaceCardMuted),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(progress.coerceIn(0f, 1f))
-                            .height(ClashDevDimens.progressHeight)
-                            .clip(ClashDevShapes.pill)
-                            .background(ClashDevColors.accentPrimary),
-                    )
-                }
-                Spacer(modifier = Modifier.height(ClashDevDimens.md))
-                Text(
-                    text = stringResource(stepRes),
-                    style = ClashDevTheme.typography.bodyRegular,
-                )
-                Spacer(modifier = Modifier.height(ClashDevDimens.sm))
-                Text(
-                    text = stringResource(tipRes),
-                    style = ClashDevTheme.typography.microBadge,
-                    color = ClashDevColors.textSecondary,
-                )
-            }
+            ParchmentBannerHeader(
+                title = stringResource(R.string.loading_title),
+                leadingAssetKey = "ui/crests/crest_crown_01",
+            )
+            Spacer(modifier = Modifier.height(ClashDevDimens.lg))
+            BeveledProgressBar(
+                progress = progress.coerceIn(0f, 1f),
+                modifier = Modifier.width(ClashDevDimens.splashProgressWidth).align(Alignment.CenterHorizontally),
+                fillColor = ClashDevColors.accentPrimary,
+            )
+            Spacer(modifier = Modifier.height(ClashDevDimens.md))
+            Text(
+                text = stringResource(stepRes),
+                style = ClashDevTheme.typography.bodyRegular,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            )
+            Spacer(modifier = Modifier.height(ClashDevDimens.sm))
+            Text(
+                text = stringResource(tipRes),
+                style = ClashDevTheme.typography.microBadge,
+                color = ClashDevColors.textSecondary,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            )
         }
     }
 }

@@ -27,4 +27,18 @@ object ClashDevColors {
     val resStone = Color(0xFF94A3B8)
     val resFood = Color(0xFFEAB308)
     val resGold = Color(0xFFF5B82E)
+
+    // Tactile Stone & Gilded Parchment bevel tokens
+    val surfaceStone = Color(0xFF1E2836)
+    val surfaceParchment = Color(0xFFF2E5C6)
+    val surfaceParchmentDark = Color(0xFFD6C298)
+    val borderStone = Color(0xFF3A495E)
+    val bevelHighlight = Color(0xFFF3D078)
+    val bevelShadow = Color(0xFF0A0E14)
+    val lipEmerald = Color(0xFF1E6E3F)
+    val lipGold = Color(0xFF9C761E)
+    val lipCrimson = Color(0xFF962626)
+    val lipCyan = Color(0xFF108596)
+    val lipStone = Color(0xFF263344)
+    val scrimDark = Color(0xB8090D12)
 }

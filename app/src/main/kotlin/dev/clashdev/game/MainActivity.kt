@@ -49,6 +49,8 @@ import dev.clashdev.game.ui.battle.BattleResultModal
 import dev.clashdev.game.ui.battle.PausedBattleDialog
 import dev.clashdev.game.ui.battle.ResumeCheckpointDialog
 import dev.clashdev.game.ui.campaign.CampaignMapScreen
+import dev.clashdev.game.ui.components.AssetUiBitmapCache
+import dev.clashdev.game.ui.components.WorldFloatingPopupsOverlay
 import dev.clashdev.game.ui.components.errorStringRes
 import dev.clashdev.game.ui.lan.LanDrawer
 import dev.clashdev.game.ui.lan.VisitOverlay
@@ -98,7 +100,7 @@ class MainActivity : ComponentActivity() {
         val lanService = app.lanService
         val updateManager = app.updateManager
         val audioManager = app.audioManager
-        isoRenderer = IsoRenderer(engineHost, resources.displayMetrics.density)
+        isoRenderer = IsoRenderer(this, engineHost, resources.displayMetrics.density)
 
         setContent {
             val bootState by engineHost.bootState.collectAsState()
@@ -134,6 +136,7 @@ class MainActivity : ComponentActivity() {
             val availableAppUpdate by updateManager.availableAppUpdate.collectAsState()
             val otaStatus by updateManager.status.collectAsState()
             val activePatchVersion by engineHost.activePatchVersion.collectAsState()
+            val floatingPopups by isoRenderer.floatingPopups.collectAsState()
 
             val scope = rememberCoroutineScope()
             val context = LocalContext.current
@@ -154,6 +157,9 @@ class MainActivity : ComponentActivity() {
             var knownPeerKeys by remember { mutableStateOf(emptySet<String>()) }
 
             LaunchedEffect(bootState, settings.autoUpdateCheck) {
+                if (bootState is BootState.Ready) {
+                    AssetUiBitmapCache.setOverrideDir(engineHost.spriteOverridesDir)
+                }
                 if (bootState is BootState.Ready && settings.autoUpdateCheck && !otaAutoChecked) {
                     otaAutoChecked = true
                     updateManager.checkForUpdates(activePatchVersion, manual = false)
@@ -412,6 +418,8 @@ class MainActivity : ComponentActivity() {
                             )
                         },
                     )
+
+                    WorldFloatingPopupsOverlay(popups = floatingPopups)
 
                     when (val state = bootState) {
                         is BootState.Loading -> {

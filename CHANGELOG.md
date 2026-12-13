@@ -2,6 +2,25 @@
 
 All notable changes to ClashDev are recorded here. Format: [Keep a Changelog](https://keepachangelog.com), versioning: [SemVer](https://semver.org). Newest first. Every behavior, data, docs or build change gets an entry in the same commit series and cites the SPEC section (for example `§19.8`).
 
+## [1.1.0] - 2026-12-13
+
+### Added
+- Rich procedural 2D isometric asset pipeline (`tools/generate_rich_assets.py`, `tools/assets_gen/*`, `tools/asset_manifest.sha256`) producing `606` straight-alpha PNGs under `app/src/main/assets/`, `ui/ui_manifest.json`, two premultiplied-alpha `2 px`-extruded texture atlases (`atlas_world` `2048x2048` at `52.45%` occupancy; `atlas_units` `2048x1024` at `67.91%` occupancy), and 5 verification contact sheets (`SPEC §31.1`, `DESIGN.md §7–12`, `OQ-009`).
+- 60 FPS OpenGL ES 3.0 render & animation pipeline (`AtlasManifest`, `EntitySpriteMapper`, `SubTickInterpolator`, `WalkBounce`, `AnimStateMachine`, `GhostCache`, `DepthSorter`, `AssetAtlasLoader`, upgraded `SpriteBatch` & `IsoRenderer`, and `EngineHost` `WorldPopupEvent` projection) implementing OTA atomic `(PNG, JSON)` atlas override loading, premultiplied alpha blending, 4-pass Painter's order, scaffold build stages, continuous wall connectors, client-derived turret aim/lunge/civilian flee/sparkle FX, and `ClashDevPerf` frame telemetry without modifying C++ simulation or `CDRB` (`SPEC §27.3`, `§29.2`, `§29.4`, `§30.7`, `OQ-011`).
+- Tactile Stone & Gilded Parchment Compose UI kit (`AssetUiBitmapCache`, `TactileComponents`, `WorldFloatingPopupsOverlay`, `FontFamily.Serif` `displayTitle` and stone/parchment/bevel tokens in `ui/theme/`) applied across all 16 Compose screens and `strings.xml` (`SPEC §30.1–30.7`, `DESIGN.md §1–6`, `§13`, `OQ-010`).
+- 7 pure-Kotlin JUnit 5 suites (`AssetIntegrityTest`, `InterpolationTest`, `AnimStateMachineTest`, `GhostCacheTest`, `DepthSorterTest`, `WalkBounceTest`, `NoHardcodedUiTest`) plus `CubeMastery_API35` emulator screenshots and battle clip under `docs/srs/v1-1-0-ui-ux-and-asset-overhaul/screenshots/` (`SPEC §31.1–31.2`).
+
+### Changed
+- Bumped Android application version in `app/build.gradle.kts` to `versionCode = 2` and `versionName = "1.1.0"`, and updated `play`/`github` variants with zero `REQUEST_INSTALL_PACKAGES` leakage and `usesCleartextTraffic="false"` (`SPEC §16.2–16.5`, `AGENTS.md §7`).
+- Replaced redundant XML vector icons (`ic_check.xml`, `ic_close.xml`, `ic_dice.xml`, `ic_lock.xml`) with manifest-backed `UiAssetIcon` renders and adjusted compact `640 dp` landscape HUD/modal layouts (`ChiefRegistrationModal`, `ResourcePillBar`, `ArmyScreen`) (`DESIGN.md §2–5`, `SPEC §30.4`).
+
+### Fixed
+- Cleared `GhostCache` on scene mode transitions, excluded non-combat civilians from combat knockback ghosts, and handled `flee` ghost fallback in `IsoRenderer` so `BASE -> CAMPAIGN` transitions emit zero `AssetAtlasLoader` missing-key warnings (`SPEC §29.4`, `DESIGN.md §9`).
+- Initialized `AnimStateMachine` track state (`lastAnim = -1`) so first-frame walk/idle animations resolve cleanly (`DESIGN.md §9`).
+
+### Docs
+- Added `OQ-009`–`OQ-011` in `docs/OPEN_QUESTIONS.md` and completed `docs/srs/v1-1-0-ui-ux-and-asset-overhaul.md` with verified C++ `ctest`, Gradle, APK, manifest, and emulator telemetry (`AGENTS.md §7–8`, `SPEC §31.1–31.2`).
+
 ## [1.0.0] - 2026-12-13
 
 ### Added

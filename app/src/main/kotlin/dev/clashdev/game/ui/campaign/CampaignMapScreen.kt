@@ -1,10 +1,12 @@
 package dev.clashdev.game.ui.campaign
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -23,7 +25,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -35,21 +36,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import dev.clashdev.game.R
 import dev.clashdev.game.engine.CampaignLevelUi
 import dev.clashdev.game.engine.CampaignMapUiState
 import dev.clashdev.game.ui.components.CostSummaryRow
+import dev.clashdev.game.ui.components.ParchmentBannerHeader
 import dev.clashdev.game.ui.components.StarRatingRow
 import dev.clashdev.game.ui.components.StatusBadgePill
+import dev.clashdev.game.ui.components.StoneCardFrame
 import dev.clashdev.game.ui.components.TactilePrimaryButton
+import dev.clashdev.game.ui.components.UiAssetIcon
 import dev.clashdev.game.ui.components.buildingNameRes
 import dev.clashdev.game.ui.components.campaignLevelNameRes
 import dev.clashdev.game.ui.components.errorStringRes
 import dev.clashdev.game.ui.components.monsterNameRes
+import dev.clashdev.game.ui.components.rememberUiBackgroundBitmap
 import dev.clashdev.game.ui.theme.ClashDevColors
 import dev.clashdev.game.ui.theme.ClashDevDimens
 import dev.clashdev.game.ui.theme.ClashDevShapes
@@ -71,51 +76,66 @@ fun CampaignMapScreen(
     val selectedLevel = campaignMap.levels.firstOrNull { it.id == selectedLevelId }
         ?: campaignMap.levels.firstOrNull()
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(ClashDevColors.surfaceCanvas)
-            .windowInsetsPadding(WindowInsets.safeDrawing),
+            .background(ClashDevColors.surfaceCanvas),
     ) {
+        val density = LocalDensity.current
+        val maxW = with(density) { maxWidth.roundToPx() }
+        val maxH = with(density) { maxHeight.roundToPx() }
+        val bgBmp = rememberUiBackgroundBitmap("ui/backgrounds/campaign_world_map_bg", maxW, maxH)
+        if (bgBmp != null) {
+            Image(
+                bitmap = bgBmp,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(ClashDevColors.scrimDark),
+            )
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(horizontal = ClashDevDimens.lg, vertical = ClashDevDimens.md),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.md),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.campaign_title),
-                        style = ClashDevTheme.typography.displayTitle,
-                    )
-                    StatusBadgePill(
-                        text = stringResource(
-                            R.string.campaign_stars_total_fmt,
-                            campaignMap.totalStars,
-                            campaignMap.maxStars,
-                        ),
-                        borderColor = ClashDevColors.borderGold,
-                        textColor = ClashDevColors.accentGold,
-                    )
-                }
-                IconButton(
-                    onClick = onClose,
-                    modifier = Modifier.size(ClashDevDimens.minTouchTarget),
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_close),
-                        contentDescription = stringResource(R.string.btn_close),
-                        tint = ClashDevColors.textPrimary,
-                    )
-                }
-            }
+            ParchmentBannerHeader(
+                title = stringResource(R.string.campaign_title),
+                leadingAssetKey = "ui/icons/icon_attack",
+                trailing = {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.sm),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        StatusBadgePill(
+                            text = stringResource(
+                                R.string.campaign_stars_total_fmt,
+                                campaignMap.totalStars,
+                                campaignMap.maxStars,
+                            ),
+                            borderColor = ClashDevColors.borderGold,
+                            textColor = ClashDevColors.accentGold,
+                            iconAssetKey = "ui/icons/icon_star_on",
+                        )
+                        IconButton(
+                            onClick = onClose,
+                            modifier = Modifier.size(ClashDevDimens.minTouchTarget),
+                        ) {
+                            UiAssetIcon(
+                                assetKey = "ui/icons/icon_close",
+                                contentDescription = stringResource(R.string.btn_close),
+                                size = ClashDevDimens.iconMd,
+                            )
+                        }
+                    }
+                },
+            )
 
             Spacer(modifier = Modifier.height(ClashDevDimens.md))
 
@@ -135,33 +155,28 @@ fun CampaignMapScreen(
                 ) {
                     items(acts, key = { it }) { act ->
                         val actLevels = campaignMap.levels.filter { it.act == act }
-                        Surface(
-                            shape = ClashDevShapes.card,
-                            color = ClashDevColors.surfacePanel,
-                            border = BorderStroke(ClashDevDimens.strokeThin, ClashDevColors.borderDefault),
+                        StoneCardFrame(
                             modifier = Modifier.fillMaxHeight(),
+                            backgroundColor = ClashDevColors.surfaceStone.copy(alpha = 0.88f),
+                            contentPadding = PaddingValues(ClashDevDimens.md),
                         ) {
-                            Column(
-                                modifier = Modifier.padding(ClashDevDimens.md),
-                                verticalArrangement = Arrangement.spacedBy(ClashDevDimens.md),
+                            Text(
+                                text = stringResource(actTitleRes(act)),
+                                style = ClashDevTheme.typography.sectionHeader,
+                                color = ClashDevColors.accentGold,
+                            )
+                            Spacer(modifier = Modifier.height(ClashDevDimens.md))
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.md),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(
-                                    text = stringResource(actTitleRes(act)),
-                                    style = ClashDevTheme.typography.sectionHeader,
-                                    color = ClashDevColors.accentGold,
-                                )
-                                Row(
-                                    modifier = Modifier.weight(1f),
-                                    horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.md),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    actLevels.forEach { lv ->
-                                        CampaignLevelNode(
-                                            level = lv,
-                                            selected = lv.id == selectedLevel?.id,
-                                            onClick = { selectedLevelId = lv.id },
-                                        )
-                                    }
+                                actLevels.forEach { lv ->
+                                    CampaignLevelNode(
+                                        level = lv,
+                                        selected = lv.id == selectedLevel?.id,
+                                        onClick = { selectedLevelId = lv.id },
+                                    )
                                 }
                             }
                         }
@@ -189,28 +204,17 @@ private fun CampaignLevelNode(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val borderColor = when {
-        selected -> ClashDevColors.accentPrimary
-        level.isBoss -> ClashDevColors.accentDanger
-        level.unlocked -> ClashDevColors.borderGold
-        else -> ClashDevColors.borderDefault
-    }
-    val borderWidth = if (selected || level.isBoss) ClashDevDimens.strokeGold else ClashDevDimens.strokeThin
-
-    Surface(
+    StoneCardFrame(
         modifier = Modifier
             .size(width = ClashDevDimens.campaignNodeWidth, height = ClashDevDimens.campaignNodeHeight)
             .alpha(if (level.unlocked) 1f else 0.65f)
-            .clip(ClashDevShapes.card)
             .clickable(onClick = onClick),
-        shape = ClashDevShapes.card,
-        color = if (level.isBoss) ClashDevColors.surfaceCardMuted else ClashDevColors.surfaceCard,
-        border = BorderStroke(borderWidth, borderColor),
+        goldBorder = selected || level.unlocked,
+        backgroundColor = if (level.isBoss) ClashDevColors.surfaceCardMuted else ClashDevColors.surfaceStone,
+        contentPadding = PaddingValues(ClashDevDimens.sm),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(ClashDevDimens.sm),
+            modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.SpaceBetween,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -225,18 +229,16 @@ private fun CampaignLevelNode(
                     color = if (level.isBoss) ClashDevColors.accentDanger else ClashDevColors.textSecondary,
                 )
                 if (!level.unlocked) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_lock),
+                    UiAssetIcon(
+                        assetKey = "ui/icons/icon_lock",
                         contentDescription = stringResource(R.string.err_locked),
-                        tint = ClashDevColors.textSecondary,
-                        modifier = Modifier.size(ClashDevDimens.iconSm),
+                        size = ClashDevDimens.iconSm,
                     )
                 } else if (level.isBoss) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_crest_crown),
+                    UiAssetIcon(
+                        assetKey = "ui/icons/icon_boss_crown",
                         contentDescription = stringResource(R.string.boss_wave),
-                        tint = ClashDevColors.accentDanger,
-                        modifier = Modifier.size(ClashDevDimens.iconSm),
+                        size = ClashDevDimens.iconSm,
                     )
                 }
             }
@@ -269,7 +271,8 @@ private fun PreBattleScoutDrawer(
     Surface(
         modifier = modifier,
         shape = ClashDevShapes.drawer,
-        color = ClashDevColors.surfacePanel,
+        color = ClashDevColors.surfaceStone.copy(alpha = 0.96f),
+        shadowElevation = ClashDevDimens.shadowElevation,
         border = BorderStroke(ClashDevDimens.strokeGold, ClashDevColors.borderGold),
     ) {
         Column(
@@ -295,6 +298,7 @@ private fun PreBattleScoutDrawer(
                         text = stringResource(R.string.boss_wave),
                         borderColor = ClashDevColors.accentDanger,
                         textColor = ClashDevColors.accentDanger,
+                        iconAssetKey = "ui/icons/icon_boss_crown",
                     )
                 }
             }
@@ -312,7 +316,7 @@ private fun PreBattleScoutDrawer(
                 StarRatingRow(stars = level.stars)
             }
 
-            HorizontalDivider(color = ClashDevColors.borderDefault)
+            HorizontalDivider(color = ClashDevColors.borderStone)
 
             LazyColumn(
                 modifier = Modifier
@@ -357,14 +361,24 @@ private fun PreBattleScoutDrawer(
                     )
                 }
                 items(level.monsters) { m ->
-                    Text(
-                        text = stringResource(R.string.scout_unit_line_fmt, stringResource(monsterNameRes(m.type)), m.level, m.count),
-                        style = ClashDevTheme.typography.bodyRegular,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.sm),
+                    ) {
+                        UiAssetIcon(
+                            assetKey = m.type,
+                            contentDescription = stringResource(monsterNameRes(m.type)),
+                            size = ClashDevDimens.portraitSm,
+                        )
+                        Text(
+                            text = stringResource(R.string.scout_unit_line_fmt, stringResource(monsterNameRes(m.type)), m.level, m.count),
+                            style = ClashDevTheme.typography.bodyRegular,
+                        )
+                    }
                 }
             }
 
-            HorizontalDivider(color = ClashDevColors.borderDefault)
+            HorizontalDivider(color = ClashDevColors.borderStone)
 
             Text(
                 text = if (level.isReplay) {
@@ -387,6 +401,7 @@ private fun PreBattleScoutDrawer(
             TactilePrimaryButton(
                 text = stringResource(R.string.btn_battle),
                 enabled = level.canBattle,
+                iconAssetKey = "ui/icons/icon_attack",
                 disabledReason = disabledText,
                 onClick = onBattleClick,
             )

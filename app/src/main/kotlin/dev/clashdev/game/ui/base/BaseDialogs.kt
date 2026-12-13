@@ -1,17 +1,16 @@
 package dev.clashdev.game.ui.base
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -19,6 +18,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import dev.clashdev.game.R
 import dev.clashdev.game.engine.WelcomeBackUiState
+import dev.clashdev.game.ui.components.ParchmentBannerHeader
+import dev.clashdev.game.ui.components.ResourceCostChip
+import dev.clashdev.game.ui.components.StoneCardFrame
 import dev.clashdev.game.ui.components.TactilePrimaryButton
 import dev.clashdev.game.ui.components.formatDurationSec
 import dev.clashdev.game.ui.theme.ClashDevColors
@@ -39,24 +41,20 @@ fun WelcomeBackDialog(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(ClashDevColors.surfaceCanvas.copy(alpha = 0.72f))
+            .background(ClashDevColors.scrimDark)
             .padding(ClashDevDimens.lg),
         contentAlignment = Alignment.Center,
     ) {
-        Surface(
+        StoneCardFrame(
             modifier = Modifier.widthIn(max = ClashDevDimens.modalMaxWidth),
+            goldBorder = true,
             shape = ClashDevShapes.modal,
-            color = ClashDevColors.surfacePanel,
-            border = BorderStroke(ClashDevDimens.strokeGold, ClashDevColors.borderGold),
+            contentPadding = PaddingValues(ClashDevDimens.lg),
         ) {
-            Column(
-                modifier = Modifier.padding(ClashDevDimens.lg),
-                verticalArrangement = Arrangement.spacedBy(ClashDevDimens.md),
-            ) {
-                Text(
-                    text = stringResource(R.string.welcome_back, chiefName),
-                    style = ClashDevTheme.typography.displayTitle,
-                    color = ClashDevColors.accentGold,
+            Column(verticalArrangement = Arrangement.spacedBy(ClashDevDimens.md)) {
+                ParchmentBannerHeader(
+                    title = stringResource(R.string.welcome_back, chiefName),
+                    leadingAssetKey = "ui/crests/crest_crown_01",
                 )
                 Text(
                     text = stringResource(
@@ -70,11 +68,11 @@ fun WelcomeBackDialog(
                     text = stringResource(R.string.welcome_back_resources),
                     style = ClashDevTheme.typography.sectionHeader,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.md)) {
-                    Text("${stringResource(R.string.res_wood)}: +${summary.woodGained}", style = ClashDevTheme.typography.hudCounter)
-                    Text("${stringResource(R.string.res_stone)}: +${summary.stoneGained}", style = ClashDevTheme.typography.hudCounter)
-                    Text("${stringResource(R.string.res_food)}: +${summary.foodGained}", style = ClashDevTheme.typography.hudCounter)
-                    Text("${stringResource(R.string.res_gold)}: +${summary.goldGained}", style = ClashDevTheme.typography.hudCounter)
+                Row(horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.sm)) {
+                    ResourceCostChip("ui/icons/res_wood", "+${summary.woodGained}", contentDescription = stringResource(R.string.res_wood))
+                    ResourceCostChip("ui/icons/res_stone", "+${summary.stoneGained}", contentDescription = stringResource(R.string.res_stone))
+                    ResourceCostChip("ui/icons/res_food", "+${summary.foodGained}", contentDescription = stringResource(R.string.res_food))
+                    ResourceCostChip("ui/icons/res_gold", "+${summary.goldGained}", contentDescription = stringResource(R.string.res_gold))
                 }
                 if (summary.finishedCount > 0) {
                     Text(
@@ -97,6 +95,7 @@ fun WelcomeBackDialog(
                 }
                 TactilePrimaryButton(
                     text = stringResource(R.string.btn_ok),
+                    iconAssetKey = "ui/icons/icon_check",
                     onClick = onDismiss,
                 )
             }
@@ -121,20 +120,16 @@ fun CorruptSaveDialog(
             .padding(ClashDevDimens.lg),
         contentAlignment = Alignment.Center,
     ) {
-        Surface(
+        StoneCardFrame(
             modifier = Modifier.widthIn(max = ClashDevDimens.modalMaxWidth),
+            goldBorder = false,
             shape = ClashDevShapes.modal,
-            color = ClashDevColors.surfacePanel,
-            border = BorderStroke(ClashDevDimens.strokeGold, ClashDevColors.accentDanger),
+            contentPadding = PaddingValues(ClashDevDimens.lg),
         ) {
-            Column(
-                modifier = Modifier.padding(ClashDevDimens.lg),
-                verticalArrangement = Arrangement.spacedBy(ClashDevDimens.md),
-            ) {
-                Text(
-                    text = stringResource(R.string.save_corrupt_title),
-                    style = ClashDevTheme.typography.displayTitle,
-                    color = ClashDevColors.accentDanger,
+            Column(verticalArrangement = Arrangement.spacedBy(ClashDevDimens.md)) {
+                ParchmentBannerHeader(
+                    title = stringResource(R.string.save_corrupt_title),
+                    leadingAssetKey = "ui/icons/icon_raid",
                 )
                 Text(
                     text = stringResource(R.string.save_corrupt_desc),

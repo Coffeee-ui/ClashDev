@@ -15,14 +15,12 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import dev.clashdev.game.R
 import dev.clashdev.game.engine.BuildMenuItemUi
@@ -34,7 +32,9 @@ import dev.clashdev.game.ui.components.ResourcePillBar
 import dev.clashdev.game.ui.components.SmallActionPill
 import dev.clashdev.game.ui.components.StatusBadgePill
 import dev.clashdev.game.ui.components.ThumbActionButton
+import dev.clashdev.game.ui.components.UiAssetIcon
 import dev.clashdev.game.ui.components.buildingNameRes
+import dev.clashdev.game.ui.components.crestAssetKey
 import dev.clashdev.game.ui.components.errorStringRes
 import dev.clashdev.game.ui.components.formatDurationSec
 import dev.clashdev.game.ui.theme.ClashDevColors
@@ -124,13 +124,16 @@ fun MainBaseScreen(
                 ) {
                     StatusBadgePill(
                         text = stringResource(R.string.th_level_fmt, hud.townHallLevel),
+                        iconAssetKey = crestAssetKey(hud.crestId),
                     )
                     StatusBadgePill(
                         text = stringResource(R.string.builders_fmt, hud.buildersBusy, hud.buildersTotal),
+                        iconAssetKey = "ui/icons/icon_builder",
                         onClick = onOpenQueueDrawer,
                     )
                     StatusBadgePill(
                         text = stringResource(R.string.queue_fmt, hud.queueWaiting, hud.queueCapacity),
+                        iconAssetKey = "ui/icons/icon_queue",
                         onClick = onOpenQueueDrawer,
                     )
                 }
@@ -147,12 +150,14 @@ fun MainBaseScreen(
                         },
                         borderColor = if (isRaidReady) ClashDevColors.accentDanger else ClashDevColors.borderDefault,
                         textColor = if (isRaidReady) ClashDevColors.accentDanger else ClashDevColors.textPrimary,
+                        iconAssetKey = if (isRaidReady) "ui/icons/icon_raid" else "ui/icons/icon_timer",
                     )
                     if (hud.isBossWaveNext) {
                         StatusBadgePill(
                             text = stringResource(R.string.boss_wave),
                             borderColor = ClashDevColors.accentDanger,
                             textColor = ClashDevColors.accentDanger,
+                            iconAssetKey = "ui/icons/icon_boss_crown",
                         )
                     }
                     if (isRaidReady) {
@@ -190,6 +195,7 @@ fun MainBaseScreen(
                         } else {
                             ClashDevColors.textSecondary
                         },
+                        iconAssetKey = "ui/icons/icon_lan",
                         onClick = onOpenLanDrawer,
                     )
                 }
@@ -202,17 +208,18 @@ fun MainBaseScreen(
                 ResourcePillBar(resources = hud.resources)
                 Surface(
                     shape = ClashDevShapes.pill,
-                    color = ClashDevColors.surfacePanelTranslucent,
-                    border = BorderStroke(ClashDevDimens.strokeThin, ClashDevColors.borderDefault),
+                    color = ClashDevColors.surfaceStone.copy(alpha = 0.94f),
+                    shadowElevation = ClashDevDimens.shadowElevation,
+                    border = BorderStroke(ClashDevDimens.strokeThin, ClashDevColors.borderGold),
                 ) {
                     IconButton(
                         onClick = onOpenSettings,
                         modifier = Modifier.size(ClashDevDimens.minTouchTarget),
                     ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_settings),
+                        UiAssetIcon(
+                            assetKey = "ui/icons/icon_settings",
                             contentDescription = stringResource(R.string.btn_settings),
-                            tint = ClashDevColors.textPrimary,
+                            size = ClashDevDimens.iconMd,
                         )
                     }
                 }
@@ -356,15 +363,12 @@ fun MainBaseScreen(
                         horizontalArrangement = Arrangement.spacedBy(ClashDevDimens.md),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(
-                            painter = painterResource(
-                                if (placementMode.check.valid) R.drawable.ic_check else R.drawable.ic_close,
-                            ),
+                        UiAssetIcon(
+                            assetKey = if (placementMode.check.valid) "ui/icons/icon_check" else "ui/icons/icon_close",
                             contentDescription = stringResource(
                                 if (placementMode.check.valid) R.string.btn_confirm else errorStringRes(placementMode.check.code),
                             ),
-                            tint = if (placementMode.check.valid) ClashDevColors.accentPrimary else ClashDevColors.accentDanger,
-                            modifier = Modifier.size(ClashDevDimens.iconMd),
+                            size = ClashDevDimens.iconMd,
                         )
                         Column {
                             val hint = if (placementMode.item.type == "wall") {
