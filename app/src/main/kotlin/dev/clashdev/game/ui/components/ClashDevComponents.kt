@@ -88,6 +88,34 @@ fun workerNameRes(kind: String): Int = when (kind) {
 }
 
 @StringRes
+fun unitNameRes(type: String): Int = when (type) {
+    "hero" -> R.string.name_hero
+    "swordsman" -> R.string.name_swordsman
+    "spearman" -> R.string.name_spearman
+    "archer" -> R.string.name_archer
+    "spartan" -> R.string.name_spartan
+    "crossbowman" -> R.string.name_crossbowman
+    "light_cavalry" -> R.string.name_light_cavalry
+    "knight" -> R.string.name_knight
+    "heavy_cavalry" -> R.string.name_heavy_cavalry
+    else -> R.string.name_swordsman
+}
+
+@StringRes
+fun unitDescRes(type: String): Int = when (type) {
+    "hero" -> R.string.desc_hero
+    "swordsman" -> R.string.desc_swordsman
+    "spearman" -> R.string.desc_spearman
+    "archer" -> R.string.desc_archer
+    "spartan" -> R.string.desc_spartan
+    "crossbowman" -> R.string.desc_crossbowman
+    "light_cavalry" -> R.string.desc_light_cavalry
+    "knight" -> R.string.desc_knight
+    "heavy_cavalry" -> R.string.desc_heavy_cavalry
+    else -> R.string.desc_swordsman
+}
+
+@StringRes
 fun errorStringRes(code: String): Int = when (code) {
     "ERR_BAD_PARAMS" -> R.string.err_bad_params
     "ERR_UNKNOWN_CMD" -> R.string.err_unknown_cmd

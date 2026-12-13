@@ -92,6 +92,10 @@ fun MainBaseScreen(
     onHireWorker: (kind: String, buildingId: String) -> Unit,
     onAssignWorker: (workerId: String, buildingId: String) -> Unit,
     onUpgradeWorker: (workerId: String) -> Unit,
+    raidGraceSec: Int?,
+    onOpenArmy: () -> Unit,
+    onCallRaidEarly: () -> Unit,
+    onDefendNow: () -> Unit,
     onOpenSettings: () -> Unit,
     onDeferredFeatureClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -133,14 +137,40 @@ fun MainBaseScreen(
                 ) {
                     val isRaidReady = hud.raidState == "ready"
                     StatusBadgePill(
-                        text = if (isRaidReady) {
-                            stringResource(R.string.raid_ready)
-                        } else {
-                            stringResource(R.string.raid_in_fmt, formatDurationSec(hud.secondsUntilNextRaid))
+                        text = when {
+                            isRaidReady && raidGraceSec != null -> stringResource(R.string.raid_grace_fmt, raidGraceSec)
+                            isRaidReady -> stringResource(R.string.raid_ready)
+                            else -> stringResource(R.string.raid_in_fmt, formatDurationSec(hud.secondsUntilNextRaid))
                         },
                         borderColor = if (isRaidReady) ClashDevColors.accentDanger else ClashDevColors.borderDefault,
                         textColor = if (isRaidReady) ClashDevColors.accentDanger else ClashDevColors.textPrimary,
                     )
+                    if (hud.isBossWaveNext) {
+                        StatusBadgePill(
+                            text = stringResource(R.string.boss_wave),
+                            borderColor = ClashDevColors.accentDanger,
+                            textColor = ClashDevColors.accentDanger,
+                        )
+                    }
+                    if (isRaidReady) {
+                        SmallActionPill(
+                            text = stringResource(R.string.btn_defend_now),
+                            enabled = true,
+                            bg = ClashDevColors.accentDanger,
+                            border = ClashDevColors.borderGold,
+                            textColor = ClashDevColors.textPrimary,
+                            onClick = onDefendNow,
+                        )
+                    } else if (hud.canCallEarly) {
+                        SmallActionPill(
+                            text = stringResource(R.string.btn_call_early),
+                            enabled = true,
+                            bg = ClashDevColors.surfaceCard,
+                            border = ClashDevColors.borderGold,
+                            textColor = ClashDevColors.accentGold,
+                            onClick = onCallRaidEarly,
+                        )
+                    }
                 }
             }
 
@@ -207,7 +237,7 @@ fun MainBaseScreen(
                 ThumbActionButton(
                     label = stringResource(R.string.btn_army),
                     iconRes = R.drawable.ic_army,
-                    onClick = onDeferredFeatureClick,
+                    onClick = onOpenArmy,
                 )
                 ThumbActionButton(
                     label = stringResource(R.string.btn_build),
@@ -262,6 +292,16 @@ fun MainBaseScreen(
                             border = ClashDevColors.borderDefault,
                             textColor = ClashDevColors.textPrimary,
                             onClick = { onStartMoveSelected(selectedBuilding) },
+                        )
+                    }
+                    if (selectedBuilding.type == "barracks" && selectedBuilding.state != "constructing") {
+                        SmallActionPill(
+                            text = stringResource(R.string.btn_train),
+                            enabled = true,
+                            bg = ClashDevColors.surfaceCard,
+                            border = ClashDevColors.borderGold,
+                            textColor = ClashDevColors.accentGold,
+                            onClick = onOpenArmy,
                         )
                     }
                     if (selectedBuilding.canUpgrade) {

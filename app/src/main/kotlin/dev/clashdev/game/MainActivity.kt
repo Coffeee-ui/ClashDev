@@ -28,11 +28,17 @@ import dev.clashdev.game.engine.PlacementCheckUi
 import dev.clashdev.game.render.GameSurfaceView
 import dev.clashdev.game.render.IsoRenderer
 import dev.clashdev.game.render.PlacementOverlay
+import dev.clashdev.game.session.GameSessionMode
+import dev.clashdev.game.ui.army.ArmyScreen
 import dev.clashdev.game.ui.base.ActivePlacementMode
 import dev.clashdev.game.ui.base.CorruptSaveDialog
 import dev.clashdev.game.ui.base.MainBaseScreen
 import dev.clashdev.game.ui.base.SettingsDialog
 import dev.clashdev.game.ui.base.WelcomeBackDialog
+import dev.clashdev.game.ui.battle.BattleHudScreen
+import dev.clashdev.game.ui.battle.BattleResultModal
+import dev.clashdev.game.ui.battle.PausedBattleDialog
+import dev.clashdev.game.ui.battle.ResumeCheckpointDialog
 import dev.clashdev.game.ui.components.errorStringRes
 import dev.clashdev.game.ui.loading.SplashLoaderScreen
 import dev.clashdev.game.ui.onboarding.ChiefRegistrationModal
@@ -43,6 +49,11 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     private lateinit var isoRenderer: IsoRenderer
     private var lastBackPressMs: Long = 0L
+
+    override fun onPause() {
+        super.onPause()
+        (application as? ClashDevApp)?.engineHost?.onActivityPause()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -61,6 +72,16 @@ class MainActivity : ComponentActivity() {
             val settings by engineHost.settings.collectAsState()
             val welcomeBack by engineHost.welcomeBack.collectAsState()
             val lastErrorCode by engineHost.lastErrorCode.collectAsState()
+            val sessionMode by engineHost.sessionMode.collectAsState()
+            val army by engineHost.army.collectAsState()
+            val barracks by engineHost.barracks.collectAsState()
+            val resourceBuildings by engineHost.resourceBuildings.collectAsState()
+            val battleHud by engineHost.battleHud.collectAsState()
+            val battleResult by engineHost.battleResult.collectAsState()
+            val battlePaused by engineHost.battlePaused.collectAsState()
+            val battleSpeed2x by engineHost.battleSpeed2x.collectAsState()
+            val pendingCheckpoint by engineHost.pendingCheckpoint.collectAsState()
+            val raidGraceSec by engineHost.raidGraceSec.collectAsState()
 
             val scope = rememberCoroutineScope()
             val context = LocalContext.current
@@ -70,6 +91,7 @@ class MainActivity : ComponentActivity() {
             var showBuildMenu by remember { mutableStateOf(false) }
             var showQueueDrawer by remember { mutableStateOf(false) }
             var showBuildingInfo by remember { mutableStateOf(false) }
+            var showArmyScreen by remember { mutableStateOf(false) }
             var showSettings by remember { mutableStateOf(false) }
             var placementMode by remember { mutableStateOf<ActivePlacementMode>(ActivePlacementMode.None) }
             var registrationError by remember { mutableStateOf<String?>(null) }
@@ -112,8 +134,15 @@ class MainActivity : ComponentActivity() {
                 this,
                 object : OnBackPressedCallback(true) {
                     override fun handleOnBackPressed() {
+                        if (sessionMode == GameSessionMode.RAID) {
+                            if (battleResult == null) {
+                                engineHost.setBattlePaused(!battlePaused)
+                            }
+                            return
+                        }
                         when {
                             showSettings -> showSettings = false
+                            showArmyScreen -> showArmyScreen = false
                             showQueueDrawer -> showQueueDrawer = false
                             showBuildingInfo -> showBuildingInfo = false
                             showBuildMenu -> showBuildMenu = false
@@ -252,127 +281,217 @@ class MainActivity : ComponentActivity() {
 
                         BootState.Ready -> {
                             val errText = lastErrorCode?.let { getString(errorStringRes(it)) }
-                            MainBaseScreen(
-                                hud = hud,
-                                queueState = queue,
-                                buildMenuItems = buildMenu,
-                                selectedBuilding = selectedBuilding,
-                                editMode = editMode,
-                                placementMode = placementMode,
-                                showBuildMenu = showBuildMenu,
-                                showQueueDrawer = showQueueDrawer,
-                                showBuildingInfo = showBuildingInfo,
-                                showSettings = showSettings,
-                                noticeMessage = errText,
-                                onToggleEditMode = { editMode = !editMode },
-                                onOpenBuildMenu = {
-                                    showBuildMenu = true
-                                    showQueueDrawer = false
-                                    showBuildingInfo = false
-                                },
-                                onCloseBuildMenu = { showBuildMenu = false },
-                                onSelectBuildItem = { item ->
-                                    showBuildMenu = false
-                                    scope.launch {
-                                        val defaultX = 10
-                                        val defaultY = 10
-                                        val chk = engineHost.validatePlacement(item.type, defaultX, defaultY)
-                                        placementMode = ActivePlacementMode.PlacingBuilding(
-                                            item = item,
-                                            tiles = if (item.type == "wall") emptyList() else listOf(defaultX to defaultY),
-                                            check = if (item.type == "wall") PlacementCheckUi(true, "OK") else chk,
-                                        )
-                                    }
-                                },
-                                onConfirmPlacement = {
-                                    val pm = placementMode
-                                    if (pm is ActivePlacementMode.PlacingBuilding) {
-                                        scope.launch {
-                                            val res = if (pm.item.type == "wall") {
-                                                engineHost.execute(EngineCommand.PlaceWallLine(pm.tiles))
-                                            } else {
-                                                val (tx, ty) = pm.tiles.first()
-                                                engineHost.execute(EngineCommand.PlaceBuilding(pm.item.type, tx, ty))
-                                            }
-                                            if (res.ok) {
-                                                placementMode = ActivePlacementMode.None
-                                            }
-                                        }
-                                    }
-                                },
-                                onCancelPlacement = { placementMode = ActivePlacementMode.None },
-                                onOpenQueueDrawer = {
-                                    showQueueDrawer = true
-                                    showBuildingInfo = false
-                                    showBuildMenu = false
-                                },
-                                onCloseQueueDrawer = { showQueueDrawer = false },
-                                onOpenBuildingInfo = { showBuildingInfo = true },
-                                onCloseBuildingInfo = { showBuildingInfo = false },
-                                onStartMoveSelected = { info ->
-                                    showBuildingInfo = false
-                                    placementMode = ActivePlacementMode.MovingBuilding(info)
-                                },
-                                onUpgradeBuilding = { id ->
-                                    scope.launch { engineHost.execute(EngineCommand.UpgradeBuilding(id)) }
-                                },
-                                onRebuildGoldMine = {
-                                    scope.launch { engineHost.execute(EngineCommand.RebuildGoldMine()) }
-                                },
-                                onAddBuilder = { pid, bid ->
-                                    scope.launch { engineHost.execute(EngineCommand.AddBuilder(pid, bid)) }
-                                },
-                                onFinishNow = { pid ->
-                                    scope.launch { engineHost.execute(EngineCommand.FinishNow("project", pid)) }
-                                },
-                                onCancelProject = { id ->
-                                    scope.launch { engineHost.execute(EngineCommand.CancelProject(id)) }
-                                },
-                                onSetDesiredBuilders = { qid, n ->
-                                    scope.launch { engineHost.execute(EngineCommand.SetDesiredBuilders(qid, n)) }
-                                },
-                                onReorderQueue = { qid, idx ->
-                                    val targetIdx = (idx - 1).coerceAtLeast(0)
-                                    scope.launch { engineHost.execute(EngineCommand.ReorderQueue(qid, targetIdx)) }
-                                },
-                                onHireWorker = { kind, bid ->
-                                    scope.launch { engineHost.execute(EngineCommand.HireWorker(kind, bid)) }
-                                },
-                                onAssignWorker = { wid, bid ->
-                                    scope.launch { engineHost.execute(EngineCommand.AssignWorker(wid, bid)) }
-                                },
-                                onUpgradeWorker = { wid ->
-                                    scope.launch { engineHost.execute(EngineCommand.UpgradeWorker(wid)) }
-                                },
-                                onOpenSettings = { showSettings = true },
-                                onDeferredFeatureClick = {
-                                    Toast.makeText(
-                                        context,
-                                        resources.getString(R.string.phase_later_notice),
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
-                                },
-                            )
+                            val activeBattleHud = battleHud
+                            if (sessionMode == GameSessionMode.RAID && activeBattleHud != null) {
+                                BattleHudScreen(
+                                    battleHud = activeBattleHud,
+                                    speed2x = battleSpeed2x,
+                                    onToggleSpeed2x = { engineHost.toggleBattleSpeed2x() },
+                                    onHeroRally = {
+                                        scope.launch { engineHost.execute(EngineCommand.UseHeroRally) }
+                                    },
+                                    onPause = { engineHost.setBattlePaused(true) },
+                                    onRetreat = {
+                                        scope.launch { engineHost.execute(EngineCommand.Retreat) }
+                                    },
+                                )
 
-                            if (showSettings) {
-                                SettingsDialog(
-                                    settings = settings,
-                                    onSetSetting = { key, value ->
+                                if (battlePaused && battleResult == null) {
+                                    PausedBattleDialog(
+                                        onResume = { engineHost.setBattlePaused(false) },
+                                        onRetreat = {
+                                            scope.launch { engineHost.execute(EngineCommand.Retreat) }
+                                        },
+                                    )
+                                }
+
+                                val res = battleResult
+                                if (res != null) {
+                                    BattleResultModal(
+                                        result = res,
+                                        onContinue = {
+                                            scope.launch { engineHost.execute(EngineCommand.CommitBattle) }
+                                        },
+                                    )
+                                }
+                            } else {
+                                MainBaseScreen(
+                                    hud = hud,
+                                    queueState = queue,
+                                    buildMenuItems = buildMenu,
+                                    selectedBuilding = selectedBuilding,
+                                    editMode = editMode,
+                                    placementMode = placementMode,
+                                    showBuildMenu = showBuildMenu,
+                                    showQueueDrawer = showQueueDrawer,
+                                    showBuildingInfo = showBuildingInfo,
+                                    showSettings = showSettings,
+                                    noticeMessage = errText,
+                                    onToggleEditMode = { editMode = !editMode },
+                                    onOpenBuildMenu = {
+                                        showBuildMenu = true
+                                        showQueueDrawer = false
+                                        showBuildingInfo = false
+                                        showArmyScreen = false
+                                    },
+                                    onCloseBuildMenu = { showBuildMenu = false },
+                                    onSelectBuildItem = { item ->
+                                        showBuildMenu = false
                                         scope.launch {
-                                            engineHost.execute(EngineCommand.SetSetting(key, value))
+                                            val defaultX = 10
+                                            val defaultY = 10
+                                            val chk = engineHost.validatePlacement(item.type, defaultX, defaultY)
+                                            placementMode = ActivePlacementMode.PlacingBuilding(
+                                                item = item,
+                                                tiles = if (item.type == "wall") emptyList() else listOf(defaultX to defaultY),
+                                                check = if (item.type == "wall") PlacementCheckUi(true, "OK") else chk,
+                                            )
                                         }
                                     },
-                                    onClose = { showSettings = false },
+                                    onConfirmPlacement = {
+                                        val pm = placementMode
+                                        if (pm is ActivePlacementMode.PlacingBuilding) {
+                                            scope.launch {
+                                                val res = if (pm.item.type == "wall") {
+                                                    engineHost.execute(EngineCommand.PlaceWallLine(pm.tiles))
+                                                } else {
+                                                    val (tx, ty) = pm.tiles.first()
+                                                    engineHost.execute(EngineCommand.PlaceBuilding(pm.item.type, tx, ty))
+                                                }
+                                                if (res.ok) {
+                                                    placementMode = ActivePlacementMode.None
+                                                }
+                                            }
+                                        }
+                                    },
+                                    onCancelPlacement = { placementMode = ActivePlacementMode.None },
+                                    onOpenQueueDrawer = {
+                                        showQueueDrawer = true
+                                        showBuildingInfo = false
+                                        showBuildMenu = false
+                                    },
+                                    onCloseQueueDrawer = { showQueueDrawer = false },
+                                    onOpenBuildingInfo = { showBuildingInfo = true },
+                                    onCloseBuildingInfo = { showBuildingInfo = false },
+                                    onStartMoveSelected = { info ->
+                                        showBuildingInfo = false
+                                        placementMode = ActivePlacementMode.MovingBuilding(info)
+                                    },
+                                    onUpgradeBuilding = { id ->
+                                        scope.launch { engineHost.execute(EngineCommand.UpgradeBuilding(id)) }
+                                    },
+                                    onRebuildGoldMine = {
+                                        scope.launch { engineHost.execute(EngineCommand.RebuildGoldMine()) }
+                                    },
+                                    onAddBuilder = { pid, bid ->
+                                        scope.launch { engineHost.execute(EngineCommand.AddBuilder(pid, bid)) }
+                                    },
+                                    onFinishNow = { pid ->
+                                        scope.launch { engineHost.execute(EngineCommand.FinishNow("project", pid)) }
+                                    },
+                                    onCancelProject = { id ->
+                                        scope.launch { engineHost.execute(EngineCommand.CancelProject(id)) }
+                                    },
+                                    onSetDesiredBuilders = { qid, n ->
+                                        scope.launch { engineHost.execute(EngineCommand.SetDesiredBuilders(qid, n)) }
+                                    },
+                                    onReorderQueue = { qid, idx ->
+                                        val targetIdx = (idx - 1).coerceAtLeast(0)
+                                        scope.launch { engineHost.execute(EngineCommand.ReorderQueue(qid, targetIdx)) }
+                                    },
+                                    onHireWorker = { kind, bid ->
+                                        scope.launch { engineHost.execute(EngineCommand.HireWorker(kind, bid)) }
+                                    },
+                                    onAssignWorker = { wid, bid ->
+                                        scope.launch { engineHost.execute(EngineCommand.AssignWorker(wid, bid)) }
+                                    },
+                                    onUpgradeWorker = { wid ->
+                                        scope.launch { engineHost.execute(EngineCommand.UpgradeWorker(wid)) }
+                                    },
+                                    raidGraceSec = raidGraceSec,
+                                    onOpenArmy = {
+                                        showArmyScreen = true
+                                        showBuildMenu = false
+                                        showQueueDrawer = false
+                                        showBuildingInfo = false
+                                    },
+                                    onCallRaidEarly = {
+                                        scope.launch { engineHost.execute(EngineCommand.CallRaidEarly) }
+                                    },
+                                    onDefendNow = { engineHost.defendNow() },
+                                    onOpenSettings = { showSettings = true },
+                                    onDeferredFeatureClick = {
+                                        Toast.makeText(
+                                            context,
+                                            resources.getString(R.string.phase_later_notice),
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                    },
                                 )
-                            }
 
-                            val wb = welcomeBack
-                            if (wb != null && wb.showModal) {
-                                WelcomeBackDialog(
-                                    chiefName = hud.chiefName,
-                                    summary = wb,
-                                    onDismiss = { engineHost.dismissWelcomeBack() },
-                                )
+                                if (showArmyScreen) {
+                                    ArmyScreen(
+                                        army = army,
+                                        barracks = barracks,
+                                        resourceBuildings = resourceBuildings,
+                                        foodTotal = hud.resources.food,
+                                        onTrainUnit = { type, count ->
+                                            scope.launch { engineHost.execute(EngineCommand.TrainUnit(type, count)) }
+                                        },
+                                        onCancelTrain = { qid ->
+                                            scope.launch { engineHost.execute(EngineCommand.CancelTrain(qid)) }
+                                        },
+                                        onFinishTrainNow = { qid ->
+                                            scope.launch { engineHost.execute(EngineCommand.FinishNow("training", qid)) }
+                                        },
+                                        onTrainHeroGold = { gold ->
+                                            scope.launch { engineHost.execute(EngineCommand.TrainHeroGold(gold)) }
+                                        },
+                                        onFinishHeroRecovery = {
+                                            scope.launch { engineHost.execute(EngineCommand.FinishNow("hero_recovery", "hero_01")) }
+                                        },
+                                        onHireWorker = { kind, bid ->
+                                            scope.launch { engineHost.execute(EngineCommand.HireWorker(kind, bid)) }
+                                        },
+                                        onAssignWorker = { wid, bid ->
+                                            scope.launch { engineHost.execute(EngineCommand.AssignWorker(wid, bid)) }
+                                        },
+                                        onUpgradeWorker = { wid ->
+                                            scope.launch { engineHost.execute(EngineCommand.UpgradeWorker(wid)) }
+                                        },
+                                        onClose = { showArmyScreen = false },
+                                    )
+                                }
+
+                                if (showSettings) {
+                                    SettingsDialog(
+                                        settings = settings,
+                                        onSetSetting = { key, value ->
+                                            scope.launch {
+                                                engineHost.execute(EngineCommand.SetSetting(key, value))
+                                            }
+                                        },
+                                        onClose = { showSettings = false },
+                                    )
+                                }
+
+                                val cp = pendingCheckpoint
+                                if (cp != null) {
+                                    ResumeCheckpointDialog(
+                                        checkpoint = cp,
+                                        onResumeBattle = { engineHost.resumePendingCheckpoint() },
+                                        onDeclineRetreat = { engineHost.declinePendingCheckpoint() },
+                                    )
+                                }
+
+                                val wb = welcomeBack
+                                if (wb != null && wb.showModal) {
+                                    WelcomeBackDialog(
+                                        chiefName = hud.chiefName,
+                                        summary = wb,
+                                        onDismiss = { engineHost.dismissWelcomeBack() },
+                                    )
+                                }
                             }
                         }
                     }
