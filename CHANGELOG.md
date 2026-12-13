@@ -5,6 +5,11 @@ All notable changes to ClashDev are recorded here. Format: [Keep a Changelog](ht
 ## [Unreleased]
 
 ### Added
+- Phase C C++17 Army & Barracks system (`Army`), 8-directional A* pathfinder (`Pathfinding`) with two-pass wall breaking, 20 Hz fixed-timestep `BattleSim`, and Base-Defense `WaveDirector` with 5-level Bosses (`§§20–22`, `§29.1`).
+- `OfflineResolver` updates for Barracks training queues, parallel Food healing, and Hero KO recovery (`§20.6`, `§24.2`).
+- Phase C JNI / Engine commands (`TRAIN_UNIT`, `CANCEL_TRAIN`, `TRAIN_HERO_GOLD`, `FINISH_NOW`, `CALL_RAID_EARLY`, `START_RAID`, `DEPLOY_UNIT`, `USE_HERO_RALLY`, `RETREAT`, `COMMIT_BATTLE`), queries (`army`, `hero`, `barracks`, `battle_cards`, enriched `hud`), `battleStep`, `battleResult`, `stateHash`, and `CDRB` unit/monster/projectile/FX records (`§28`, `§29.2–29.4`, `DESIGN.md §7–11`).
+- Atomic `battle_checkpoint.json` crash/pause recovery (`AtomicSaveRepository`, `EngineHost`, `BattleCheckpointTest`) with deterministic replay resume and 20 s post-modal raid grace timer (`§21.10`, `§22.4`, `§26.5`).
+- Compose UI & rendering for `ArmyScreen` (`REF-05`), `RaidOverlay`, `BattleHudScreen` (`REF-09`), `PausedBattleDialog`, `ResumeCheckpointDialog`, `BattleResultModal`, and 3-state combat/projectile/FX `PlaceholderSprites` (`§30.1–30.7`, `DESIGN.md §4–5`, `§7–12`).
 - Phase B Android Gradle 9 / AGP 9 Kotlin 2.x shell (`:app`), `github` & `play` product flavors (`REQUEST_INSTALL_PACKAGES` restricted to `github`), NDK CMake wiring, and SPEC string resources (`§16.2–16.5`, `§30.3`).
 - C++ `NativeEngine` JNI bridge (`jni_bridge.cpp`), 64 KB `CDRB` 32-byte render buffer (`Engine::fillRender`), and `build_menu` / `building_info` / `queue` queries with `render_buffer_test.cpp` (`§28`, `§29.2–29.4`).
 - `ConfigRepository`, `AtomicSaveRepository` (`.tmp` + `fd.sync()` + `.bak` recovery + SHA-256), `Clock` (`BOOT_COUNT` + `elapsedRealtime()`), `LifecycleCoordinator`, and single sim-thread `EngineHost` (`§24`, `§26.2`, `§29.2`) with JUnit 5 tests (`§31.2`).
@@ -18,6 +23,7 @@ All notable changes to ClashDev are recorded here. Format: [Keep a Changelog](ht
 - Engine command/query API for base/economy/builder/worker/save/settings/tutorial commands (`§28`, `§29.1`), GoogleTest suite (`21` tests), and prototype CLI runner (`tools/sim_cli.cpp`).
 
 ### Docs
+- Added `docs/srs/phase-c-army-battle-raids.md` (with verified acceptance checklist), recorded Phase C determinism golden battle `seed=42` (`state_hash = 0xc8c130b2a029a446`) in `docs/GOLDEN_VECTORS.md` (`§21`, `§31.2`), and logged `OQ-006` (`§21.5`, `§27.4` `goblin_slinger` `proj_speed`) in `docs/OPEN_QUESTIONS.md`.
 - Added `docs/srs/phase-b-base-ui-renderer.md` (with verified acceptance checklist) and resolved `OQ-004` (`§16.2` Gradle 9.8.2 / AGP 9.5.3 / Kotlin 2.5.0 / JVM 17 with JDK 25 & SDK 37) and `OQ-005` (`§29.4`, `DESIGN.md §9` civilian `kind = 2` `type_id`s `101–105`) in `docs/OPEN_QUESTIONS.md`.
 - Resolved `OQ-001` (`§19.8`, `§26.1`), `OQ-002` (`§19.5`, `§26.1`), and `OQ-003` (`§11.2`, `§27.4`, `§28.1`) in `docs/OPEN_QUESTIONS.md`.
 - Added repository bootstrap files (`README.md`, `.gitattributes`, `.gitignore`, `docs/OPEN_QUESTIONS.md`, `docs/GOLDEN_VECTORS.md`, `docs/srs/phase-a-engine-core.md`) per `AGENTS.md §4` & `§12` and recorded verified Phase A golden vectors (`§24.3`).

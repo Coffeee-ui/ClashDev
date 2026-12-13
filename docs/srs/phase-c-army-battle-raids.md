@@ -29,13 +29,13 @@ Implement the pure C++17 Army & Barracks system (`army.h/.cpp`), 8-direction A* 
 
 ## Acceptance Criteria
 
-- [ ] Pure C++17 integer-only implementation (no `float`/`double`, `std::pow`, `sqrt`, `<random>`, or unordered iteration inside `core/`, and zero hardcoded balance values)
-- [ ] `army_test.cpp`, `pathfinding_and_battle_test.cpp`, and `wave_director_test.cpp` pass under `ctest` with 0 compiler warnings
-- [ ] Determinism golden battle (`seed=42`) produces identical `stateHash` across repeated runs and is recorded in `docs/GOLDEN_VECTORS.md`
-- [ ] `BattleCheckpointTest.kt` (JUnit 5) passes and cold-boot checkpoint prompt replays deterministically to `checkpoint_tick`
-- [ ] `ArmyScreen`, `RaidOverlay`, `BattleHudScreen`, `PausedBattleDialog`, and `BattleResultModal` use `DESIGN.md §2` tokens and `strings.xml` only, with zero gameplay logic in Kotlin
-- [ ] `:app:assembleGithubDebug`, `:app:assemblePlayDebug`, `:app:testGithubDebugUnitTest`, and `:app:lintGithubDebug` pass with 0 errors/warnings; `play` manifest lacks `REQUEST_INSTALL_PACKAGES`
-- [ ] `CHANGELOG.md` updated
+- [x] Pure C++17 integer-only implementation (no `float`/`double`, `std::pow`, `sqrt`, `<random>`, or unordered iteration inside `core/`, and zero hardcoded balance values)
+- [x] `army_test.cpp`, `pathfinding_and_battle_test.cpp`, and `wave_director_test.cpp` pass under `ctest` with 0 compiler warnings
+- [x] Determinism golden battle (`seed=42`) produces identical `stateHash` across repeated runs and is recorded in `docs/GOLDEN_VECTORS.md`
+- [x] `BattleCheckpointTest.kt` (JUnit 5) passes and cold-boot checkpoint prompt replays deterministically to `checkpoint_tick`
+- [x] `ArmyScreen`, `RaidOverlay`, `BattleHudScreen`, `PausedBattleDialog`, and `BattleResultModal` use `DESIGN.md §2` tokens and `strings.xml` only, with zero gameplay logic in Kotlin
+- [x] `:app:assembleGithubDebug`, `:app:assemblePlayDebug`, `:app:testGithubDebugUnitTest`, and `:app:lintGithubDebug` pass with 0 errors/warnings; `play` manifest lacks `REQUEST_INSTALL_PACKAGES`
+- [x] `CHANGELOG.md` updated
 
 ## Test Suites
 
