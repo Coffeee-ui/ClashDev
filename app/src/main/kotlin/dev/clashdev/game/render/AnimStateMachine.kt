@@ -62,7 +62,7 @@ class AnimStateMachine {
     ): EntityVisualState {
         val isCivilian = EntitySpriteMapper.isCivilian(kind, typeId)
         val track = tracks.getOrPut(entityId) {
-            AnimTrack(lastHpBp = hpBp, lastAnim = anim)
+            AnimTrack(lastHpBp = hpBp, lastAnim = -1)
         }
 
         // Hit flash ONLY when hpBp drops
