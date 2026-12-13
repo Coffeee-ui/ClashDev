@@ -18,7 +18,7 @@ All notable changes to ClashDev are recorded here. Format: [Keep a Changelog](ht
 - Engine command/query API for base/economy/builder/worker/save/settings/tutorial commands (`§28`, `§29.1`), GoogleTest suite (`21` tests), and prototype CLI runner (`tools/sim_cli.cpp`).
 
 ### Docs
-- Added `docs/srs/phase-b-base-ui-renderer.md` (with verified acceptance checklist) and logged `OQ-004` (`§16.2` AGP 9 / JDK 25 / SDK 37 toolchain) and `OQ-005` (`§29.4`, `DESIGN.md §9` civilian CDRB `type_id`s) in `docs/OPEN_QUESTIONS.md`.
+- Added `docs/srs/phase-b-base-ui-renderer.md` (with verified acceptance checklist) and resolved `OQ-004` (`§16.2` Gradle 9.8.2 / AGP 9.5.3 / Kotlin 2.5.0 / JVM 17 with JDK 25 & SDK 37) and `OQ-005` (`§29.4`, `DESIGN.md §9` civilian `kind = 2` `type_id`s `101–105`) in `docs/OPEN_QUESTIONS.md`.
 - Resolved `OQ-001` (`§19.8`, `§26.1`), `OQ-002` (`§19.5`, `§26.1`), and `OQ-003` (`§11.2`, `§27.4`, `§28.1`) in `docs/OPEN_QUESTIONS.md`.
 - Added repository bootstrap files (`README.md`, `.gitattributes`, `.gitignore`, `docs/OPEN_QUESTIONS.md`, `docs/GOLDEN_VECTORS.md`, `docs/srs/phase-a-engine-core.md`) per `AGENTS.md §4` & `§12` and recorded verified Phase A golden vectors (`§24.3`).
 - Repository bootstrap: `AGENTS.md`, `docs/SPEC.md` (ClashDev v1.1 specification), `assets/game_config.json`, `assets/campaign_levels.json`.
