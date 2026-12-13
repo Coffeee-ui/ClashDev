@@ -35,6 +35,14 @@ class BattleCheckpointTest {
     }
 
     @Test
+    fun `lan_attack battle checkpoint preserves embedded snapshot and deployments`(@TempDir dir: File) {
+        val repo = AtomicSaveRepository(dir)
+        val lanCp = """{"battle_id":"b_lan","mode":"lan_attack","seed":"4242","wave_number":0,"call_early":false,"level_id":null,"snapshot":"{\"player_id\":\"p2\"}","deployments":[{"tick":0,"entity":"u_1","type_id":2,"level":1,"x_mt":1500,"y_mt":1500}],"rally_ticks":[],"checkpoint_tick":200,"started_epoch_ms":1797100000000,"deployed_unit_ids":["u_1"]}"""
+        repo.writeBattleCheckpoint(lanCp)
+        assertEquals(lanCp, repo.readBattleCheckpoint())
+    }
+
+    @Test
     fun `corrupt battle checkpoint returns null`(@TempDir dir: File) {
         val repo = AtomicSaveRepository(dir)
         File(dir, AtomicSaveRepository.CHECKPOINT_FILE_NAME).writeText("{corrupt json")
