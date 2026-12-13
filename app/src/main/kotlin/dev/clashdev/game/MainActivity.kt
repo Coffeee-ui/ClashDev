@@ -53,6 +53,7 @@ import dev.clashdev.game.ui.lan.VisitOverlay
 import dev.clashdev.game.ui.loading.CompactSpinnerOverlay
 import dev.clashdev.game.ui.loading.SplashLoaderScreen
 import dev.clashdev.game.ui.onboarding.ChiefRegistrationModal
+import dev.clashdev.game.ui.ota.UpdateDialog
 import dev.clashdev.game.ui.theme.ClashDevTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -86,6 +87,7 @@ class MainActivity : ComponentActivity() {
         val app = application as ClashDevApp
         val engineHost = app.engineHost
         val lanService = app.lanService
+        val updateManager = app.updateManager
         isoRenderer = IsoRenderer(engineHost)
 
         setContent {
@@ -119,6 +121,9 @@ class MainActivity : ComponentActivity() {
             val lanNotice by lanService.notice.collectAsState()
             val lanPermissionDenied by lanService.permissionDenied.collectAsState()
             val incomingEmoteToast by lanService.incomingEmoteToast.collectAsState()
+            val availableAppUpdate by updateManager.availableAppUpdate.collectAsState()
+            val otaStatus by updateManager.status.collectAsState()
+            val activePatchVersion by engineHost.activePatchVersion.collectAsState()
 
             val scope = rememberCoroutineScope()
             val context = LocalContext.current
@@ -135,6 +140,14 @@ class MainActivity : ComponentActivity() {
             var showSettings by remember { mutableStateOf(false) }
             var placementMode by remember { mutableStateOf<ActivePlacementMode>(ActivePlacementMode.None) }
             var registrationError by remember { mutableStateOf<String?>(null) }
+            var otaAutoChecked by remember { mutableStateOf(false) }
+
+            LaunchedEffect(bootState, settings.autoUpdateCheck) {
+                if (bootState is BootState.Ready && settings.autoUpdateCheck && !otaAutoChecked) {
+                    otaAutoChecked = true
+                    updateManager.checkForUpdates(activePatchVersion, manual = false)
+                }
+            }
 
             fun setLanEnabledWithPermission(enabled: Boolean) {
                 if (enabled && lanService.needsLocalNetworkPermission()) {
@@ -245,6 +258,8 @@ class MainActivity : ComponentActivity() {
                             return
                         }
                         when {
+                            availableAppUpdate != null && sessionMode == GameSessionMode.BASE ->
+                                updateManager.dismissAppUpdate()
                             showSettings -> showSettings = false
                             showLanDrawer -> showLanDrawer = false
                             showCampaignMap -> showCampaignMap = false
@@ -670,6 +685,7 @@ class MainActivity : ComponentActivity() {
                                 if (showSettings) {
                                     SettingsDialog(
                                         settings = settings,
+                                        otaStatus = otaStatus,
                                         onSetSetting = { key, value ->
                                             if (key == "lan_enabled" && value is Boolean) {
                                                 setLanEnabledWithPermission(value)
@@ -679,7 +695,24 @@ class MainActivity : ComponentActivity() {
                                                 }
                                             }
                                         },
+                                        onCheckUpdatesNow = {
+                                            scope.launch {
+                                                updateManager.checkForUpdates(activePatchVersion, manual = true)
+                                            }
+                                        },
                                         onClose = { showSettings = false },
+                                    )
+                                }
+
+                                val pendingAppUpdate = availableAppUpdate
+                                if (pendingAppUpdate != null && sessionMode == GameSessionMode.BASE) {
+                                    UpdateDialog(
+                                        update = pendingAppUpdate,
+                                        status = otaStatus,
+                                        onUpdate = {
+                                            scope.launch { updateManager.startAppUpdate() }
+                                        },
+                                        onLater = { updateManager.dismissAppUpdate() },
                                     )
                                 }
 

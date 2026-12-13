@@ -31,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import dev.clashdev.game.R
 import dev.clashdev.game.engine.SettingsUiState
 import dev.clashdev.game.engine.WelcomeBackUiState
+import dev.clashdev.game.ota.OtaStatus
 import dev.clashdev.game.ui.components.SmallActionPill
 import dev.clashdev.game.ui.components.TactilePrimaryButton
 import dev.clashdev.game.ui.components.formatDurationSec
@@ -123,7 +124,9 @@ fun WelcomeBackDialog(
 @Composable
 fun SettingsDialog(
     settings: SettingsUiState,
+    otaStatus: OtaStatus = OtaStatus.Idle,
     onSetSetting: (key: String, value: Any) -> Unit,
+    onCheckUpdatesNow: () -> Unit = {},
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -208,6 +211,34 @@ fun SettingsDialog(
                             modifier = Modifier.weight(1f),
                         )
                     }
+                }
+
+                Spacer(modifier = Modifier.height(ClashDevDimens.xs))
+                TactilePrimaryButton(
+                    text = stringResource(R.string.settings_check_updates),
+                    enabled = otaStatus !is OtaStatus.Checking && otaStatus !is OtaStatus.DownloadingApk,
+                    onClick = onCheckUpdatesNow,
+                )
+                val statusLabel = when (otaStatus) {
+                    OtaStatus.Checking -> stringResource(R.string.ota_checking)
+                    OtaStatus.UpToDate -> stringResource(R.string.ota_up_to_date)
+                    is OtaStatus.BundleReadyNextRestart ->
+                        stringResource(R.string.ota_bundle_ready_fmt, otaStatus.patchVersion)
+                    OtaStatus.OfflineOrUnavailable -> stringResource(R.string.ota_check_failed)
+                    OtaStatus.DownloadingApk -> stringResource(R.string.update_downloading)
+                    is OtaStatus.InstallError -> stringResource(R.string.update_failed)
+                    OtaStatus.Idle -> null
+                }
+                if (statusLabel != null) {
+                    Text(
+                        text = statusLabel,
+                        style = ClashDevTheme.typography.bodyRegular,
+                        color = if (otaStatus is OtaStatus.OfflineOrUnavailable || otaStatus is OtaStatus.InstallError) {
+                            ClashDevColors.accentDanger
+                        } else {
+                            ClashDevColors.accentGold
+                        },
+                    )
                 }
             }
         }

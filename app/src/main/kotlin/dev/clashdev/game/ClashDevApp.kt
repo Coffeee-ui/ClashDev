@@ -6,6 +6,7 @@ import dev.clashdev.game.data.AtomicSaveRepository
 import dev.clashdev.game.data.ConfigRepository
 import dev.clashdev.game.engine.EngineHost
 import dev.clashdev.game.lan.LanService
+import dev.clashdev.game.ota.UpdateManager
 import dev.clashdev.game.session.GameSession
 import dev.clashdev.game.session.LifecycleCoordinator
 import dev.clashdev.game.util.AndroidClock
@@ -23,6 +24,8 @@ class ClashDevApp : Application() {
     lateinit var engineHost: EngineHost
         private set
     lateinit var lanService: LanService
+        private set
+    lateinit var updateManager: UpdateManager
         private set
 
     override fun onCreate() {
@@ -42,6 +45,7 @@ class ClashDevApp : Application() {
             engineHost = engineHost,
             clock = clock,
         )
+        updateManager = UpdateManager(this)
         ProcessLifecycleOwner.get().lifecycle.addObserver(LifecycleCoordinator(engineHost, lanService))
         engineHost.boot()
     }

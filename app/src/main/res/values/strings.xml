@@ -253,6 +253,20 @@
     <string name="settings_lan">LAN Discovery</string>
     <string name="settings_auto_update">Auto Update Check</string>
 
+    <!-- Phase F OTA Updater -->
+    <string name="btn_update">Update</string>
+    <string name="btn_later">Later</string>
+    <string name="update_version_fmt">Version %1$s</string>
+    <string name="update_github_desc">A new ClashDev release is available to download and install.</string>
+    <string name="update_play_desc">A new ClashDev release is available on Google Play.</string>
+    <string name="update_downloading">Downloading update…</string>
+    <string name="update_failed">Update could not be started.</string>
+    <string name="settings_check_updates">Check for updates now</string>
+    <string name="ota_checking">Checking for updates…</string>
+    <string name="ota_up_to_date">ClashDev is up to date.</string>
+    <string name="ota_bundle_ready_fmt">Data patch %1$d ready on next restart.</string>
+    <string name="ota_check_failed">Update server unreachable.</string>
+
     <string name="crest_shield_01">Shield</string>
     <string name="crest_axe_01">Axe</string>
     <string name="crest_crown_01">Crown</string>
