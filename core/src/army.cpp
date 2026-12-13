@@ -120,7 +120,7 @@ ErrorCode Army::train(GameState& state,
                       int32_t count,
                       std::vector<std::string>* outQueueIds) {
     const UnitDef* def = config.findUnit(unitType);
-    if (!def || count < 1 || count > 20) {
+    if (!def || count < 1 || count > config.constants().train_batch_max) {
         return ErrorCode::ERR_BAD_PARAMS;
     }
 

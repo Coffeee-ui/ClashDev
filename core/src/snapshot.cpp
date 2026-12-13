@@ -2,6 +2,7 @@
 
 #include <clashdev/math.h>
 #include <clashdev/wave_director.h>
+#include "json_helpers.h"
 
 #include <algorithm>
 #include <cstring>
@@ -23,15 +24,7 @@ bool setErr(std::string* err, const char* msg) {
 }
 
 bool isStrictInt32(const nlohmann::json& j, int32_t& out) {
-    if (!j.is_number_integer()) {
-        return false;
-    }
-    const int64_t v = j.get<int64_t>();
-    if (v < INT32_MIN || v > INT32_MAX) {
-        return false;
-    }
-    out = static_cast<int32_t>(v);
-    return true;
+    return json_util::tryGetInt32(j, out);
 }
 
 #ifndef __ANDROID__

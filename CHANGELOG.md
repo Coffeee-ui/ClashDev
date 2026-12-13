@@ -37,9 +37,23 @@ All notable changes to ClashDev are recorded here. Format: [Keep a Changelog](ht
 - Engine command/query API for base/economy/builder/worker/save/settings/tutorial commands (`§28`, `§29.1`), GoogleTest suite (`21` tests), and prototype CLI runner (`tools/sim_cli.cpp`).
 
 ### Fixed
+- **F-001** Strict type-checked JSON parsing (`json_helpers.h`) across `Engine`, `SaveMigrator` / `loadWithChecksum`, `GameConfig`, and `Snapshot` so malformed or type-confused command/save/config payloads return `ERR_BAD_PARAMS` or `ERR_SAVE_CORRUPT` cleanly without throwing C++ `nlohmann::json::type_error` exceptions (`§26.1–26.3`, `§28.1–28.2`).
+- **F-002** `UpdateManager` now records `stagedPatchVersion` only after `BundleInstallResult.Success`, permits manual *Check for updates now* retries after a prior background install failure, and preserves `OtaStatus.BundleReadyNextRestart` while a staged patch awaits cold start (`§27.3`, `§30.6`).
+- **F-003** Moved remaining Mortar splash/falloff/knockback parameters and Wave Director BDS/budget/batch limits into `game_config.json` (synced with `cloud/configs/game_config.json` and `cloud/manifest.json` SHA-256), `GameConfig`, `battle.cpp`, `wave_director.cpp`, `builder_queue.cpp`, and `army.cpp` (`§19`, `§21.5`, `§22.1–22.2`, `§27.4`).
+- **F-004** Enabled offline-first GoogleTest auto-detection in `core/CMakeLists.txt` (`third_party/googletest`, `build/gtest-src/googletest-1.15.2`, `build/_deps/googletest-src`) with MSVC `/w14244` narrowing-conversion warning parity (`§16.2`, `§16.5`).
+- **F-005** Added `app/proguard-rules.pro` keeping `NativeEngine` JNI symbols and `@kotlinx.serialization.Serializable` metadata, wired into `app/build.gradle.kts` release builds (`§16.2`, `§29.3`).
+- **F-006** Bounded `EngineHost` `CompletableDeferred` posts against handler rejection during shutdown, bounded `LanService` `runBlocking` bridge calls with `withTimeoutOrNull`, and replaced unbounded `LanServer` cached threads/maps with a fixed pool and capacity/TTL-bounded snapshot tracking (`§25.2`, `§25.7`, `§29.2`).
+- **F-007** Updated `ColdStartAndOfflineFlowTest` to tap `GameSurfaceView` and confirm placing an Archer Tower before verifying offline save/resume persistence (`§31.2`).
+- **F-008** Added `android:usesCleartextTraffic="false"` to `AndroidManifest.xml` (`§16.4`, `§25`, `§27`).
+- **F-009** Updated `BuilderQueue::isQueueEntryRunnable` to evaluate `gold_mine_cap` and refactored `BuilderQueue::tick` to step synchronously up to each project completion/dispatch-wait event before promoting queued work (`§19.5`, `§19.8`).
+- **F-010** Passed Mortar source coordinates to `applyDamageToUnit` on splash impact so Spartans apply their 180° frontal ranged shield mitigation (`§21.5`).
+- **F-011** Flushed `saveNowInternal()` in `EngineHost.onActivityPause()` during `GameSessionMode.BASE` (`§26.2`).
+- **F-012** Removed 4 unused strings from `strings.xml` and scoped `tools:ignore="UnusedResources"` strictly to catalog `desc_*` strings (`§30.3`).
+- **F-013** Derived unassigned worker/builder fallback coordinates in `Engine::fillRender` from Town Hall/map dimensions, and capped consecutive visit-mode socket read timeouts in `LanServer` (`§25.2`, `§29.4`).
 - Prevented a target killed earlier in the same 20 Hz tick (before `processDeaths`) from awarding duplicate `XP_kill` on a second hit (`§21.1`, `§21.6`), and applied target armor mitigation to Siege Titan `slam` damage (`§21.5`), updating golden vector `B1` (`seed=42`) to `0x32de43873ba02236` per `AGENTS.md §7`.
 
 ### Docs
+- Finalized `docs/GOLDEN_VECTORS.md` Config Bundle SHA-256 (`136bb76ce07d78aa076221e92d116db9d688d05c4934d36731bdda652ccb799d`) after F-003 externalized balance additions (`§25.2`, `§29.1`).
 - Added `docs/srs/phase-g-polish-accessibility-audio.md` (with verified acceptance checklist), logged `OQ-008` (`§11.1`, `§28.1`, `§30.6` editable Settings identity), and prepared `v1.0.0` release changelog (`§31.1–31.4`).
 - Added `docs/srs/phase-f-github-ota.md` (with verified acceptance checklist) and `cloud/README.md` (`§15`, `§16.2–16.5`, `§27`, `§30.1`, `§30.6`).
 - Added `docs/srs/phase-e-lan-multiplayer.md` (with verified acceptance checklist) and logged `OQ-007` (`§21.7`, `§25.4–25.5` LAN `town_hall` 2-star rule) in `docs/OPEN_QUESTIONS.md`.

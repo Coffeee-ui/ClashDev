@@ -15,11 +15,11 @@ uint64_t playerIdLow64(const std::string& playerId) {
     return h;
 }
 
-int32_t defenseBaseScore(const std::string& type) {
-    // SPEC §22.1 defense bases: Archer 80 / Cannon 95 / Mortar 120
-    if (type == "archer_tower") return 80;
-    if (type == "cannon") return 95;
-    if (type == "mortar") return 120;
+int32_t defenseBaseScore(const GameConfig& config, const std::string& type) {
+    // SPEC §22.1 defense bases from GameConfig
+    if (type == "archer_tower") return config.constants().raid_bds_archer_tower;
+    if (type == "cannon") return config.constants().raid_bds_cannon;
+    if (type == "mortar") return config.constants().raid_bds_mortar;
     return 0;
 }
 
@@ -39,11 +39,11 @@ int32_t bds(const GameState& state, const GameConfig& config) {
             continue;
         }
         const int32_t lvIdx = std::max<int32_t>(0, b.level - 1);
-        const int32_t defBase = defenseBaseScore(b.type);
+        const int32_t defBase = defenseBaseScore(config, b.type);
         if (defBase > 0 && static_cast<size_t>(lvIdx) < tblDef.size()) {
             total += mul_bp(defBase, tblDef[static_cast<size_t>(lvIdx)]);
         } else if (b.type == "wall" && static_cast<size_t>(lvIdx) < tblWall.size()) {
-            wallScore += mul_bp(8, tblWall[static_cast<size_t>(lvIdx)]);
+            wallScore += mul_bp(config.constants().raid_bds_wall_base, tblWall[static_cast<size_t>(lvIdx)]);
         }
     }
 
@@ -51,8 +51,9 @@ int32_t bds(const GameState& state, const GameConfig& config) {
                             static_cast<int64_t>(state.town_hall_level);
     total += std::min(wallScore, wallCap);
 
-    // Town Hall score (SPEC §22.1: 150 * TH_Level)
-    total += 150LL * static_cast<int64_t>(state.town_hall_level);
+    // Town Hall score (SPEC §22.1)
+    total += static_cast<int64_t>(config.constants().raid_bds_th_base) *
+             static_cast<int64_t>(state.town_hall_level);
 
     // Stationed / away / hurt units (SPEC §20.5, §22.1)
     for (const auto& t : state.army.troops) {
@@ -90,11 +91,15 @@ WaveSpec makeWave(const GameState& state, const GameConfig& config, int32_t wave
     const int32_t th = std::max<int32_t>(1, state.town_hall_level);
     spec.wave_number = w;
     spec.bds = bds(state, config);
-    spec.is_boss_wave = (w % 5 == 0);
+    const int32_t bossEvery = std::max<int32_t>(1, config.constants().wave_boss_every_waves);
+    spec.is_boss_wave = (w % bossEvery == 0);
 
-    const int64_t f = 6500 + 200LL * std::min<int32_t>(w, 15);
+    const int64_t slopeCap = std::max<int32_t>(1, config.constants().wave_budget_slope_max_wave);
+    const int64_t f = static_cast<int64_t>(config.constants().wave_budget_base_bp) +
+                      static_cast<int64_t>(config.constants().wave_budget_step_bp) *
+                          std::min<int64_t>(w, slopeCap);
     const int64_t raw = mul_bp(spec.bds, f);
-    const int64_t typeMult = spec.is_boss_wave ? 13000 : 10000;
+    const int64_t typeMult = spec.is_boss_wave ? config.constants().wave_budget_boss_mult_bp : 10000;
     const int64_t floorB = mul_bp(static_cast<int64_t>(config.constants().wave_floor_per_th) * th, f);
     const int64_t ceilB = mul_bp(static_cast<int64_t>(config.constants().wave_ceil_per_th) * th, f);
     const int64_t clamped = std::max(floorB, std::min(ceilB, raw));
@@ -106,7 +111,7 @@ WaveSpec makeWave(const GameState& state, const GameConfig& config, int32_t wave
     int32_t remBudget = spec.budget;
 
     if (spec.is_boss_wave) {
-        const int32_t b = w / 5;
+        const int32_t b = w / bossEvery;
         std::string bossType = "flame_siege_troll";
         if (b % 3 == 1) {
             bossType = "siege_troll";

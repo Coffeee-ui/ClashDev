@@ -38,6 +38,10 @@ struct WeaponDef {
     int32_t range_mt = 0;
     int32_t min_range_mt = 0;
     int32_t splash_radius_mt = 0;
+    int32_t inner_splash_radius_mt = 1000;
+    int32_t outer_falloff_bp = 5000;
+    int32_t knockback_max_armor_bp = 1500;
+    int32_t knockback_ticks = 6;
     int32_t armor_pierce_bp = 0;
     std::string targets = "all";
     int32_t proj_speed_mt_per_sec = 0;
@@ -222,6 +226,21 @@ struct ConstantsConfig {
     LanConstantsConfig lan;
 
     int32_t builder_hut_cost_n_scaling_bp = 16500;
+
+    int32_t raid_bds_th_base = 150;
+    int32_t raid_bds_archer_tower = 80;
+    int32_t raid_bds_cannon = 95;
+    int32_t raid_bds_mortar = 120;
+    int32_t raid_bds_wall_base = 8;
+
+    int32_t wave_budget_base_bp = 6500;
+    int32_t wave_budget_step_bp = 200;
+    int32_t wave_budget_boss_mult_bp = 13000;
+    int32_t wave_boss_every_waves = 5;
+    int32_t wave_budget_slope_max_wave = 15;
+
+    int32_t wall_batch_max = 25;
+    int32_t train_batch_max = 20;
 };
 
 struct StarterBuildingSpec {

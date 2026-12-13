@@ -1,15 +1,21 @@
 package dev.clashdev.game
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.clashdev.game.data.AtomicSaveRepository
 import org.junit.After
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -58,24 +64,38 @@ class ColdStartAndOfflineFlowTest {
         }
         composeRule.onNodeWithText(thLabel).assertIsDisplayed()
 
-        // Open Build menu and select Farm placement mode
+        // Open Build menu, select Defense -> Archer Tower, tap a valid grass tile on GameSurfaceView, and confirm
+        val confirmLabel = ctx.getString(R.string.btn_confirm)
         composeRule.onNodeWithText(ctx.getString(R.string.btn_build)).performClick()
-        composeRule.onNodeWithText(ctx.getString(R.string.name_farm)).performClick()
-        composeRule.onNodeWithText(ctx.getString(R.string.btn_cancel)).assertIsDisplayed()
-        composeRule.onNodeWithText(ctx.getString(R.string.btn_cancel)).performClick()
+        composeRule.onNodeWithText(ctx.getString(R.string.tab_defense)).performClick()
+        composeRule.onNodeWithText(ctx.getString(R.string.name_archer_tower)).performClick()
 
-        // Wait for persisted save, close, rewind saved timestamps by 2 minutes, and cold-restart
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithText(confirmLabel).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onRoot().performTouchInput {
+            click(Offset(visibleSize.width * 0.35f, visibleSize.height * 0.40f))
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(confirmLabel).assertIsEnabled().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithText(confirmLabel).fetchSemanticsNodes().isEmpty()
+        }
+
+        // Wait for persisted save containing the placed archer_tower, close, rewind timestamps by 2 min, resume
         val saveRepo = AtomicSaveRepository(filesDir)
         composeRule.waitUntil(timeoutMillis = 10_000L) {
-            saveRepo.read() != null
+            val raw = saveRepo.read()
+            raw != null && raw.contains("\"archer_tower\"")
         }
+        val prePauseSave = saveRepo.read()!!
+        assertTrue(prePauseSave.contains("\"archer_tower\""))
         scenario?.close()
         scenario = null
 
-        val saved = saveRepo.read()!!
-        val meta = saveRepo.extractClockMeta(saved)!!
+        val meta = saveRepo.extractClockMeta(prePauseSave)!!
         val backdated = AtomicSaveRepository.stampMetaFields(
-            rawJson = saved,
+            rawJson = prePauseSave,
             wallEpochMs = meta.lastSavedEpochMs - 120_000L,
             elapsedRealtimeMs = (meta.lastElapsedRealtimeMs - 120_000L).coerceAtLeast(0L),
             bootCount = meta.bootCount,

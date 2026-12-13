@@ -47,6 +47,52 @@ sealed interface BootState {
     data object Ready : BootState
 }
 
+internal enum class PauseAction {
+    NONE,
+    SAVE_BASE,
+    SAVE_BATTLE_CHECKPOINT,
+}
+
+internal fun decideActivityPauseAction(
+    isReady: Boolean,
+    mode: GameSessionMode,
+    hasBattleResult: Boolean,
+): PauseAction {
+    if (!isReady) return PauseAction.NONE
+    val inBattle = mode == GameSessionMode.RAID ||
+        mode == GameSessionMode.CAMPAIGN ||
+        mode == GameSessionMode.LAN_ATTACK
+    return when {
+        inBattle && !hasBattleResult -> PauseAction.SAVE_BATTLE_CHECKPOINT
+        mode == GameSessionMode.BASE -> PauseAction.SAVE_BASE
+        else -> PauseAction.NONE
+    }
+}
+
+internal fun dispatchActivityPause(
+    action: PauseAction,
+    saveBase: () -> Unit,
+    pauseAndCheckpointBattle: () -> Unit,
+) {
+    when (action) {
+        PauseAction.SAVE_BASE -> saveBase()
+        PauseAction.SAVE_BATTLE_CHECKPOINT -> pauseAndCheckpointBattle()
+        PauseAction.NONE -> {}
+    }
+}
+
+internal fun <T> postWithFallback(
+    postFn: (Runnable) -> Boolean,
+    fallback: T,
+    block: (CompletableDeferred<T>) -> Unit,
+): CompletableDeferred<T> {
+    val deferred = CompletableDeferred<T>()
+    if (!postFn(Runnable { block(deferred) })) {
+        deferred.complete(fallback)
+    }
+    return deferred
+}
+
 data class ResourceTotalsUi(
     val wood: Long = 0,
     val stone: Long = 0,
@@ -772,12 +818,14 @@ class EngineHost(
         }
     }
 
-    suspend fun execute(cmd: EngineCommand): EngineResult {
-        val deferred = CompletableDeferred<EngineResult>()
-        simHandler.post {
+    private suspend fun <T> postDeferred(fallback: T, block: (CompletableDeferred<T>) -> Unit): T =
+        postWithFallback({ runnable -> simHandler.post(runnable) }, fallback, block).await()
+
+    suspend fun execute(cmd: EngineCommand): EngineResult =
+        postDeferred(EngineResult(false, "ERR_WRONG_STATE")) { deferred ->
             if (nativeHandle == 0L) {
                 deferred.complete(EngineResult(false, "ERR_INTERNAL"))
-                return@post
+                return@postDeferred
             }
             val rawReply = NativeEngine.execute(nativeHandle, cmd.toJsonString())
             val obj = runCatching { Json.parseToJsonElement(rawReply).jsonObject }.getOrNull()
@@ -849,15 +897,12 @@ class EngineHost(
             }
             deferred.complete(res)
         }
-        return deferred.await()
-    }
 
-    suspend fun queryBuildingAtTile(tileX: Int, tileY: Int): BuildingInfoUiState? {
-        val deferred = CompletableDeferred<BuildingInfoUiState?>()
-        simHandler.post {
+    suspend fun queryBuildingAtTile(tileX: Int, tileY: Int): BuildingInfoUiState? =
+        postDeferred(null) { deferred ->
             if (nativeHandle == 0L || !isEngineReady) {
                 deferred.complete(null)
-                return@post
+                return@postDeferred
             }
             val args = buildJsonObject {
                 put("x", tileX)
@@ -869,15 +914,12 @@ class EngineHost(
             _selectedBuilding.value = if (info?.found == true) info else null
             deferred.complete(_selectedBuilding.value)
         }
-        return deferred.await()
-    }
 
-    suspend fun queryBuildingById(buildingId: String): BuildingInfoUiState? {
-        val deferred = CompletableDeferred<BuildingInfoUiState?>()
-        simHandler.post {
+    suspend fun queryBuildingById(buildingId: String): BuildingInfoUiState? =
+        postDeferred(null) { deferred ->
             if (nativeHandle == 0L || !isEngineReady) {
                 deferred.complete(null)
-                return@post
+                return@postDeferred
             }
             val args = buildJsonObject { put("id", buildingId) }.toString()
             val info = parseBuildingInfo(NativeEngine.query(nativeHandle, "building_info", args))
@@ -885,8 +927,6 @@ class EngineHost(
             _selectedBuilding.value = if (info?.found == true) info else null
             deferred.complete(_selectedBuilding.value)
         }
-        return deferred.await()
-    }
 
     fun clearSelectedBuilding() {
         simHandler.post {
@@ -900,12 +940,11 @@ class EngineHost(
         x: Int,
         y: Int,
         ignoreId: String = "",
-    ): PlacementCheckUi {
-        val deferred = CompletableDeferred<PlacementCheckUi>()
-        simHandler.post {
+    ): PlacementCheckUi =
+        postDeferred(PlacementCheckUi(false, "ERR_WRONG_STATE")) { deferred ->
             if (nativeHandle == 0L || !isEngineReady) {
                 deferred.complete(PlacementCheckUi(false, "ERR_INTERNAL"))
-                return@post
+                return@postDeferred
             }
             val args = buildJsonObject {
                 put("check_type", type)
@@ -920,8 +959,6 @@ class EngineHost(
             val code = check?.get("code")?.jsonPrimitive?.content ?: "ERR_BAD_TERRAIN"
             deferred.complete(PlacementCheckUi(valid, code))
         }
-        return deferred.await()
-    }
 
     fun dismissWelcomeBack() {
         _welcomeBack.value = null
@@ -949,13 +986,19 @@ class EngineHost(
 
     fun onActivityPause() {
         simHandler.post {
-            val inBattle = session.mode == GameSessionMode.RAID ||
-                session.mode == GameSessionMode.CAMPAIGN ||
-                session.mode == GameSessionMode.LAN_ATTACK
-            if (isEngineReady && nativeHandle != 0L && inBattle && _battleResult.value == null) {
-                _battlePaused.value = true
-                writeBattleCheckpointInternal()
-            }
+            val action = decideActivityPauseAction(
+                isReady = isEngineReady && nativeHandle != 0L,
+                mode = session.mode,
+                hasBattleResult = _battleResult.value != null,
+            )
+            dispatchActivityPause(
+                action = action,
+                saveBase = { saveNowInternal() },
+                pauseAndCheckpointBattle = {
+                    _battlePaused.value = true
+                    writeBattleCheckpointInternal()
+                },
+            )
         }
     }
 
@@ -1068,43 +1111,36 @@ class EngineHost(
         }
     }
 
-    suspend fun buildSnapshotBytes(): ByteArray {
-        val deferred = CompletableDeferred<ByteArray>()
-        simHandler.post {
+    suspend fun buildSnapshotBytes(): ByteArray =
+        postDeferred(ByteArray(0)) { deferred ->
             if (!isEngineReady || nativeHandle == 0L) {
                 deferred.complete(ByteArray(0))
             } else {
                 deferred.complete(NativeEngine.buildSnapshot(nativeHandle))
             }
         }
-        return deferred.await()
-    }
 
-    suspend fun verifyIncomingLanResult(snapshotJson: String, resultJson: String): Boolean {
-        val deferred = CompletableDeferred<Boolean>()
-        simHandler.post {
+    suspend fun verifyIncomingLanResult(snapshotJson: String, resultJson: String): Boolean =
+        postDeferred(false) { deferred ->
             if (!isEngineReady || nativeHandle == 0L) {
                 deferred.complete(false)
             } else {
                 deferred.complete(NativeEngine.verifyLanResult(nativeHandle, snapshotJson, resultJson))
             }
         }
-        return deferred.await()
-    }
 
-    suspend fun prepareVisitSnapshot(snapshotJson: String): LanVisitLoaded? {
-        val deferred = CompletableDeferred<LanVisitLoaded?>()
-        simHandler.post {
+    suspend fun prepareVisitSnapshot(snapshotJson: String): LanVisitLoaded? =
+        postDeferred(null) { deferred ->
             if (!isEngineReady || nativeHandle == 0L || session.mode != GameSessionMode.BASE) {
                 deferred.complete(null)
-                return@post
+                return@postDeferred
             }
             val args = buildJsonObject { put("validate_snapshot", snapshotJson) }.toString()
             val raw = NativeEngine.query(nativeHandle, "lan_snapshot_meta", args)
             val obj = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull()
             if (obj == null || obj["valid"]?.jsonPrimitive?.booleanOrNull != true) {
                 deferred.complete(null)
-                return@post
+                return@postDeferred
             }
             val buildingsArr = obj["buildings"]?.jsonArray ?: JsonArray(emptyList())
             val defendersArr = obj["defenders"]?.jsonArray ?: JsonArray(emptyList())
@@ -1222,8 +1258,6 @@ class EngineHost(
                 ),
             )
         }
-        return deferred.await()
-    }
 
     fun exitVisitSession() {
         simHandler.post {
@@ -1240,12 +1274,11 @@ class EngineHost(
         peerHost: String,
         peerPort: Int,
         peerVillageName: String,
-    ): EngineResult {
-        val deferred = CompletableDeferred<EngineResult>()
-        simHandler.post {
+    ): EngineResult =
+        postDeferred(EngineResult(false, "ERR_WRONG_STATE")) { deferred ->
             if (!isEngineReady || nativeHandle == 0L || session.mode != GameSessionMode.BASE) {
                 deferred.complete(EngineResult(false, "ERR_WRONG_STATE"))
-                return@post
+                return@postDeferred
             }
             val seedU64 = kotlin.random.Random.nextLong().toULong().toString()
             val rawReply = NativeEngine.execute(
@@ -1276,8 +1309,6 @@ class EngineHost(
             }
             deferred.complete(EngineResult(ok, code, dObj?.toString() ?: "{}"))
         }
-        return deferred.await()
-    }
 
     fun applyLanResultAck(
         battleId: String,

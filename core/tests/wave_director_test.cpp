@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <clashdev/army.h>
 #include <clashdev/battle.h>
+#include <clashdev/builder_queue.h>
 #include <clashdev/config.h>
 #include <clashdev/engine.h>
 #include <clashdev/wave_director.h>
@@ -156,6 +158,45 @@ TEST(WaveDirectorTest, CallRaidEarlyTimingDefeatPlunderAndPostRaidAutoRepair) {
             EXPECT_NE(b.state, "damaged");
         }
     }
+}
+
+TEST(ConfigTest, MortarAndWaveDirectorConstantsComeFromConfig) {
+    const std::string cfgText = readTextFile(std::string(CLASHDEV_ASSETS_DIR) + "/game_config.json");
+    const std::string campText = readTextFile(std::string(CLASHDEV_ASSETS_DIR) + "/campaign_levels.json");
+
+    nlohmann::json mod = nlohmann::json::parse(cfgText);
+    mod["constants"]["raid"]["bds_scores"]["th_base"] = 300;
+    mod["constants"]["raid"]["wave_budget"]["base_bp"] = 10000;
+    mod["constants"]["limits"]["train_batch_max"] = 3;
+    mod["constants"]["limits"]["wall_batch_max"] = 2;
+    mod["buildings"]["mortar"]["weapon"]["outer_falloff_bp"] = 7500;
+    mod["buildings"]["mortar"]["weapon"]["knockback_ticks"] = 9;
+
+    const GameConfig customCfg = GameConfig::load(mod.dump(), campText);
+    ASSERT_TRUE(customCfg.isValid());
+    EXPECT_EQ(customCfg.constants().raid_bds_th_base, 300);
+    EXPECT_EQ(customCfg.constants().wave_budget_base_bp, 10000);
+    EXPECT_EQ(customCfg.constants().train_batch_max, 3);
+    EXPECT_EQ(customCfg.constants().wall_batch_max, 2);
+    const BuildingDef* mortarDef = customCfg.findBuilding("mortar");
+    ASSERT_NE(mortarDef, nullptr);
+    EXPECT_EQ(mortarDef->weapon.outer_falloff_bp, 7500);
+    EXPECT_EQ(mortarDef->weapon.knockback_ticks, 9);
+
+    Engine e(customCfg);
+    ASSERT_TRUE(e.execute(R"({"cmd":"NEW_GAME","chief_name":"ChiefValen","village_name":"StoneHold","crest_id":"shield_01"})").ok);
+
+    // Starter TH1 includes Hero (180) + 3 Swordsmen (75) + 2 Archers (50) = 305 army BDS.
+    // Overriding th_base from 150 -> 300 raises TH1 starter BDS from 455 to 605.
+    EXPECT_EQ(bds(e.state(), customCfg), 605);
+    const WaveSpec wave1 = makeWave(e.state(), customCfg, 1);
+    EXPECT_EQ(wave1.bds, 605);
+
+    // train_batch_max overridden to 3 rejects count=4
+    EXPECT_EQ(Army::train(const_cast<GameState&>(e.state()), customCfg, "archer", 4, nullptr), ErrorCode::ERR_BAD_PARAMS);
+    // wall_batch_max overridden to 2 rejects 3 ids
+    EXPECT_EQ(BuilderQueue::upgradeWallBatch(const_cast<GameState&>(e.state()), customCfg, {"a", "b", "c"}, 1, "", nullptr),
+              ErrorCode::ERR_BAD_PARAMS);
 }
 
 }  // namespace

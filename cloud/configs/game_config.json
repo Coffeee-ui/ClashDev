@@ -156,6 +156,26 @@
    "queue_base": 4,
    "train_speedup_bp_per_level": 500
   },
+  "raid": {
+   "bds_scores": {
+    "th_base": 150,
+    "archer_tower": 80,
+    "cannon": 95,
+    "mortar": 120,
+    "wall_base": 8
+   },
+   "wave_budget": {
+    "base_bp": 6500,
+    "step_bp": 200,
+    "boss_mult_bp": 13000,
+    "boss_every_waves": 5,
+    "slope_max_wave": 15
+   }
+  },
+  "limits": {
+   "wall_batch_max": 25,
+   "train_batch_max": 20
+  },
   "builder_hut_cost_n_scaling_bp": 16500
  },
  "tables": {
@@ -732,6 +752,10 @@
     "range": 10.0,
     "min_range": 4.0,
     "splash_radius": 2.0,
+    "inner_splash_radius_mt": 1000,
+    "outer_falloff_bp": 5000,
+    "knockback_max_armor_bp": 1500,
+    "knockback_ticks": 6,
     "armor_pierce": 0.0,
     "targets": "ground",
     "proj_speed": 8,
