@@ -255,6 +255,16 @@ sealed class EngineCommand {
         }.toString()
     }
 
+    data class BattleBeginCampaign(val levelId: Int, val epochMs: Long = 0L) : EngineCommand() {
+        override fun toJsonString(): String = buildJsonObject {
+            put("cmd", "BATTLE_BEGIN_CAMPAIGN")
+            put("level_id", levelId)
+            if (epochMs > 0L) {
+                put("epoch_ms", epochMs)
+            }
+        }.toString()
+    }
+
     data class DeployUnit(val unitId: String, val xMt: Int, val yMt: Int) : EngineCommand() {
         override fun toJsonString(): String = buildJsonObject {
             put("cmd", "DEPLOY_UNIT")
@@ -276,9 +286,12 @@ sealed class EngineCommand {
         }.toString()
     }
 
-    data object CommitBattle : EngineCommand() {
+    data class CommitBattle(val epochMs: Long = 0L) : EngineCommand() {
         override fun toJsonString(): String = buildJsonObject {
             put("cmd", "COMMIT_BATTLE")
+            if (epochMs > 0L) {
+                put("epoch_ms", epochMs)
+            }
         }.toString()
     }
 }

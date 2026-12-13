@@ -158,6 +158,10 @@ data class BattleHudUiState(
     val ended: Boolean = false,
     val battleId: String = "",
     val mode: String = "raid",
+    val levelId: Int = 0,
+    val levelName: String = "",
+    val timerStarted: Boolean = false,
+    val canDeploy: Boolean = false,
     val tick: Int = 0,
     val timeRemainingSec: Int = 240,
     val destructionPct: Int = 0,
@@ -175,14 +179,20 @@ data class BattleUnitFateUi(
     val startLevel: Int,
     val finalLevel: Int,
     val xpGained: Long,
+    val startXp: Long = 0L,
+    val finalXp: Long = 0L,
+    val nextLevelXp: Long = 100L,
     val finalHp: Int,
     val maxHp: Int,
     val survived: Boolean,
+    val permanentlyLost: Boolean = false,
+    val returning: Boolean = false,
     val isHero: Boolean,
 )
 
 data class BattleResultUiState(
     val battleId: String = "",
+    val mode: String = "raid",
     val outcome: String = "victory",
     val ticks: Int = 0,
     val destructionPct: Int = 0,
@@ -190,9 +200,21 @@ data class BattleResultUiState(
     val waveNumber: Int = 1,
     val isBossWave: Boolean = false,
     val callEarly: Boolean = false,
+    val levelId: Int = 0,
+    val levelName: String = "",
+    val isReplay: Boolean = false,
+    val lootClaimedPct: Int = 0,
+    val fatigueBp: Int = 10000,
     val lootGained: CostUi = CostUi(),
     val plunderLost: CostUi = CostUi(),
     val unitFates: List<BattleUnitFateUi> = emptyList(),
+)
+
+data class CheckpointDeploymentUi(
+    val tick: Int,
+    val entity: String,
+    val xMt: Int,
+    val yMt: Int,
 )
 
 data class BattleCheckpointData(
@@ -201,9 +223,68 @@ data class BattleCheckpointData(
     val seed: String,
     val waveNumber: Int,
     val callEarly: Boolean,
+    val levelId: Int = 0,
+    val deployments: List<CheckpointDeploymentUi> = emptyList(),
     val rallyTicks: List<Int>,
     val checkpointTick: Int,
     val startedEpochMs: Long,
+)
+
+data class CampaignUnitSummaryUi(
+    val type: String,
+    val level: Int,
+    val count: Int,
+)
+
+data class CampaignLevelUi(
+    val id: Int,
+    val act: Int,
+    val name: String,
+    val recommendedTh: Int,
+    val difficultyTier: Int,
+    val isBoss: Boolean,
+    val tent: String,
+    val unlocked: Boolean,
+    val stars: Int,
+    val lootClaimedPct: Int,
+    val isReplay: Boolean,
+    val replayFatigueBp: Int,
+    val firstClearLoot: CostUi,
+    val previewLoot3Star: CostUi,
+    val wallLevel: Int,
+    val wallCount: Int,
+    val defenses: List<CampaignUnitSummaryUi>,
+    val monsters: List<CampaignUnitSummaryUi>,
+    val canBattle: Boolean,
+    val disabledReason: String,
+)
+
+data class CampaignMapUiState(
+    val highestUnlockedLevel: Int = 1,
+    val totalStars: Int = 0,
+    val maxStars: Int = 60,
+    val playerThLevel: Int = 1,
+    val deployableCount: Int = 0,
+    val levels: List<CampaignLevelUi> = emptyList(),
+)
+
+data class BattleTroopCardUi(
+    val type: String,
+    val typeId: Int,
+    val level: Int,
+    val isHero: Boolean,
+    val remaining: Int,
+    val total: Int,
+    val unitIds: List<String>,
+) {
+    val key: String get() = "${type}_$level"
+}
+
+data class DeployFeedbackUi(
+    val tx: Int,
+    val ty: Int,
+    val valid: Boolean,
+    val seq: Long,
 )
 
 data class CostUi(
@@ -436,14 +517,29 @@ class EngineHost(
     private val _raidGraceSec = MutableStateFlow<Int?>(null)
     val raidGraceSec: StateFlow<Int?> = _raidGraceSec.asStateFlow()
 
+    private val _campaignMap = MutableStateFlow(CampaignMapUiState())
+    val campaignMap: StateFlow<CampaignMapUiState> = _campaignMap.asStateFlow()
+
+    private val _battleCards = MutableStateFlow<List<BattleTroopCardUi>>(emptyList())
+    val battleCards: StateFlow<List<BattleTroopCardUi>> = _battleCards.asStateFlow()
+
+    private val _selectedBattleCardKey = MutableStateFlow<String?>(null)
+    val selectedBattleCardKey: StateFlow<String?> = _selectedBattleCardKey.asStateFlow()
+
+    private val _deployFeedback = MutableStateFlow<DeployFeedbackUi?>(null)
+    val deployFeedback: StateFlow<DeployFeedbackUi?> = _deployFeedback.asStateFlow()
+
     private var activeBattleId: String = ""
     private var activeBattleSeed: String = "0"
     private var activeBattleWave: Int = 1
+    private var activeCampaignLevelId: Int = 0
     private var activeBattleCallEarly: Boolean = false
     private var activeBattleStartEpochMs: Long = 0L
     private var activeRallyTicks = mutableListOf<Int>()
+    private var activeDeployments = mutableListOf<CheckpointDeploymentUi>()
     private var checkpointWriteTickCounter: Int = 0
     private var raidGraceTickAccum: Int = 0
+    private var deployFeedbackSeq: Long = 0L
 
     private val tickRunnable = object : Runnable {
         override fun run() {
@@ -461,11 +557,14 @@ class EngineHost(
                         }
                     }
 
-                    GameSessionMode.RAID -> {
+                    GameSessionMode.RAID, GameSessionMode.CAMPAIGN -> {
                         if (!_battlePaused.value && _battleResult.value == null) {
                             val steps = if (_battleSpeed2x.value) 2 else 1
                             val evJson = NativeEngine.battleStep(nativeHandle, steps)
                             refreshHudAndQueue()
+                            if (session.mode == GameSessionMode.CAMPAIGN) {
+                                refreshBattleCards()
+                            }
                             captureRenderSnapshot()
                             checkpointWriteTickCounter += steps
                             val ended = hasBattleEndedEvent(evJson) || (_battleHud.value?.ended == true)
@@ -605,11 +704,24 @@ class EngineHost(
                     }
                     is EngineCommand.CallRaidEarly, is EngineCommand.StartRaid -> {
                         val dObj = runCatching { Json.parseToJsonElement(data).jsonObject }.getOrNull()
-                        enterRaidSession(
+                        enterBattleSession(
+                            mode = GameSessionMode.RAID,
                             battleId = dObj?.get("battle_id")?.jsonPrimitive?.content ?: "",
                             seed = dObj?.get("seed")?.jsonPrimitive?.content ?: "0",
                             waveNum = dObj?.get("wave_number")?.jsonPrimitive?.intOrNull ?: _hud.value.waveNumber,
+                            levelId = 0,
                             callEarly = cmd is EngineCommand.CallRaidEarly,
+                        )
+                    }
+                    is EngineCommand.BattleBeginCampaign -> {
+                        val dObj = runCatching { Json.parseToJsonElement(data).jsonObject }.getOrNull()
+                        enterBattleSession(
+                            mode = GameSessionMode.CAMPAIGN,
+                            battleId = dObj?.get("battle_id")?.jsonPrimitive?.content ?: "",
+                            seed = dObj?.get("seed")?.jsonPrimitive?.content ?: "0",
+                            waveNum = cmd.levelId,
+                            levelId = cmd.levelId,
+                            callEarly = false,
                         )
                     }
                     is EngineCommand.UseHeroRally -> {
@@ -622,7 +734,7 @@ class EngineHost(
                         saveRepo.deleteBattleCheckpoint()
                     }
                     is EngineCommand.CommitBattle -> {
-                        exitRaidSession()
+                        exitBattleSession()
                     }
                     else -> {}
                 }
@@ -724,7 +836,8 @@ class EngineHost(
     fun setBattlePaused(paused: Boolean) {
         simHandler.post {
             _battlePaused.value = paused
-            if (paused && session.mode == GameSessionMode.RAID && _battleResult.value == null) {
+            val inBattle = session.mode == GameSessionMode.RAID || session.mode == GameSessionMode.CAMPAIGN
+            if (paused && inBattle && _battleResult.value == null) {
                 writeBattleCheckpointInternal()
             }
         }
@@ -732,7 +845,8 @@ class EngineHost(
 
     fun onActivityPause() {
         simHandler.post {
-            if (isEngineReady && nativeHandle != 0L && session.mode == GameSessionMode.RAID && _battleResult.value == null) {
+            val inBattle = session.mode == GameSessionMode.RAID || session.mode == GameSessionMode.CAMPAIGN
+            if (isEngineReady && nativeHandle != 0L && inBattle && _battleResult.value == null) {
                 _battlePaused.value = true
                 writeBattleCheckpointInternal()
             }
@@ -748,6 +862,102 @@ class EngineHost(
         }
     }
 
+    fun refreshCampaignMap() {
+        simHandler.post {
+            if (!isEngineReady || nativeHandle == 0L) return@post
+            refreshCampaignMapInternal()
+        }
+    }
+
+    fun startCampaignBattle(levelId: Int) {
+        simHandler.post {
+            if (!isEngineReady || nativeHandle == 0L || session.mode != GameSessionMode.BASE) return@post
+            val epoch = clock.wallMs()
+            val rawReply = NativeEngine.execute(
+                nativeHandle,
+                EngineCommand.BattleBeginCampaign(levelId, epoch).toJsonString(),
+            )
+            val obj = runCatching { Json.parseToJsonElement(rawReply).jsonObject }.getOrNull() ?: return@post
+            val ok = obj["ok"]?.jsonPrimitive?.booleanOrNull ?: false
+            if (ok) {
+                val dObj = obj["data"]?.jsonObject
+                enterBattleSession(
+                    mode = GameSessionMode.CAMPAIGN,
+                    battleId = dObj?.get("battle_id")?.jsonPrimitive?.content ?: "",
+                    seed = dObj?.get("seed")?.jsonPrimitive?.content ?: "0",
+                    waveNum = levelId,
+                    levelId = levelId,
+                    callEarly = false,
+                )
+                refreshAllStates()
+            } else {
+                _lastErrorCode.value = obj["code"]?.jsonPrimitive?.content ?: "ERR_INTERNAL"
+            }
+        }
+    }
+
+    fun selectBattleCard(cardKey: String) {
+        _selectedBattleCardKey.value = cardKey
+    }
+
+    fun deploySelectedCardAtTile(tx: Int, ty: Int) {
+        simHandler.post {
+            if (!isEngineReady || nativeHandle == 0L || session.mode != GameSessionMode.CAMPAIGN) return@post
+            if (_battlePaused.value || _battleResult.value != null) return@post
+            val cards = _battleCards.value
+            val selectedKey = _selectedBattleCardKey.value
+            val chosen = cards.firstOrNull { it.key == selectedKey && it.remaining > 0 }
+                ?: cards.firstOrNull { it.remaining > 0 }
+                ?: return@post
+            val unitId = chosen.unitIds.firstOrNull() ?: return@post
+            val xMt = tx * 1000 + 500
+            val yMt = ty * 1000 + 500
+            val rawReply = NativeEngine.execute(
+                nativeHandle,
+                EngineCommand.DeployUnit(unitId, xMt, yMt).toJsonString(),
+            )
+            val obj = runCatching { Json.parseToJsonElement(rawReply).jsonObject }.getOrNull()
+            val ok = obj?.get("ok")?.jsonPrimitive?.booleanOrNull ?: false
+            if (ok) {
+                val tick = obj["data"]?.jsonObject?.get("tick")?.jsonPrimitive?.intOrNull
+                    ?: (_battleHud.value?.tick ?: 0)
+                activeDeployments.add(CheckpointDeploymentUi(tick, unitId, xMt, yMt))
+                _deployFeedback.value = DeployFeedbackUi(tx, ty, valid = true, seq = ++deployFeedbackSeq)
+                refreshBattleCards()
+                val updatedCard = _battleCards.value.firstOrNull { it.key == chosen.key }
+                if (updatedCard == null || updatedCard.remaining <= 0) {
+                    val nextAvail = _battleCards.value.firstOrNull { it.remaining > 0 }
+                    _selectedBattleCardKey.value = nextAvail?.key
+                } else {
+                    _selectedBattleCardKey.value = chosen.key
+                }
+                refreshHudAndQueue()
+                captureRenderSnapshot()
+            } else {
+                _deployFeedback.value = DeployFeedbackUi(tx, ty, valid = false, seq = ++deployFeedbackSeq)
+            }
+        }
+    }
+
+    fun commitActiveBattle() {
+        simHandler.post {
+            if (!isEngineReady || nativeHandle == 0L) return@post
+            val rawReply = NativeEngine.execute(
+                nativeHandle,
+                EngineCommand.CommitBattle(clock.wallMs()).toJsonString(),
+            )
+            val obj = runCatching { Json.parseToJsonElement(rawReply).jsonObject }.getOrNull()
+            val ok = obj?.get("ok")?.jsonPrimitive?.booleanOrNull ?: false
+            if (ok) {
+                exitBattleSession()
+                refreshAllStates()
+                scheduleDebouncedSave()
+            } else {
+                _lastErrorCode.value = obj?.get("code")?.jsonPrimitive?.content ?: "ERR_INTERNAL"
+            }
+        }
+    }
+
     fun resumePendingCheckpoint() {
         simHandler.post {
             val cp = _pendingCheckpoint.value ?: return@post
@@ -756,7 +966,12 @@ class EngineHost(
                 saveRepo.deleteBattleCheckpoint()
                 return@post
             }
-            val startCmd = if (cp.callEarly) EngineCommand.CallRaidEarly else EngineCommand.StartRaid
+            val isCampaign = cp.mode == "campaign"
+            val startCmd = when {
+                isCampaign -> EngineCommand.BattleBeginCampaign(cp.levelId, cp.startedEpochMs)
+                cp.callEarly -> EngineCommand.CallRaidEarly
+                else -> EngineCommand.StartRaid
+            }
             val rawReply = NativeEngine.execute(nativeHandle, startCmd.toJsonString())
             val obj = runCatching { Json.parseToJsonElement(rawReply).jsonObject }.getOrNull()
             val ok = obj?.get("ok")?.jsonPrimitive?.booleanOrNull ?: false
@@ -766,15 +981,24 @@ class EngineHost(
                 return@post
             }
             val dObj = obj["data"]?.jsonObject
-            enterRaidSession(
+            enterBattleSession(
+                mode = if (isCampaign) GameSessionMode.CAMPAIGN else GameSessionMode.RAID,
                 battleId = dObj?.get("battle_id")?.jsonPrimitive?.content ?: cp.battleId,
                 seed = dObj?.get("seed")?.jsonPrimitive?.content ?: cp.seed,
                 waveNum = cp.waveNumber,
+                levelId = cp.levelId,
                 callEarly = cp.callEarly,
             )
+            val deps = cp.deployments.sortedBy { it.tick }
             val rallies = cp.rallyTicks.sorted()
+            var dIdx = 0
             var rIdx = 0
             for (t in 0 until cp.checkpointTick) {
+                while (dIdx < deps.size && deps[dIdx].tick <= t) {
+                    val d = deps[dIdx++]
+                    NativeEngine.execute(nativeHandle, EngineCommand.DeployUnit(d.entity, d.xMt, d.yMt).toJsonString())
+                    activeDeployments.add(d)
+                }
                 while (rIdx < rallies.size && rallies[rIdx] <= t) {
                     NativeEngine.execute(nativeHandle, EngineCommand.UseHeroRally.toJsonString())
                     activeRallyTicks.add(t)
@@ -797,16 +1021,26 @@ class EngineHost(
             _pendingCheckpoint.value = null
             saveRepo.deleteBattleCheckpoint()
             if (cp == null || !isEngineReady || nativeHandle == 0L) return@post
-            val startCmd = if (cp.callEarly) EngineCommand.CallRaidEarly else EngineCommand.StartRaid
+            val isCampaign = cp.mode == "campaign"
+            val startCmd = when {
+                isCampaign -> EngineCommand.BattleBeginCampaign(cp.levelId, cp.startedEpochMs)
+                cp.callEarly -> EngineCommand.CallRaidEarly
+                else -> EngineCommand.StartRaid
+            }
             val rawReply = NativeEngine.execute(nativeHandle, startCmd.toJsonString())
             val ok = runCatching { Json.parseToJsonElement(rawReply).jsonObject["ok"]?.jsonPrimitive?.booleanOrNull }
                 .getOrNull() ?: false
             if (ok) {
+                if (isCampaign) {
+                    for (d in cp.deployments) {
+                        NativeEngine.execute(nativeHandle, EngineCommand.DeployUnit(d.entity, d.xMt, d.yMt).toJsonString())
+                    }
+                }
                 NativeEngine.execute(nativeHandle, EngineCommand.Retreat.toJsonString())
-                NativeEngine.execute(nativeHandle, EngineCommand.CommitBattle.toJsonString())
+                NativeEngine.execute(nativeHandle, EngineCommand.CommitBattle(clock.wallMs()).toJsonString())
                 saveNowInternal()
             }
-            exitRaidSession()
+            exitBattleSession()
             refreshAllStates()
         }
     }
@@ -870,7 +1104,8 @@ class EngineHost(
             isForeground = false
             stopLoops()
             if (isEngineReady && nativeHandle != 0L) {
-                if (session.mode == GameSessionMode.RAID && _battleResult.value == null) {
+                val inBattle = session.mode == GameSessionMode.RAID || session.mode == GameSessionMode.CAMPAIGN
+                if (inBattle && _battleResult.value == null) {
                     _battlePaused.value = true
                     writeBattleCheckpointInternal()
                 } else {
@@ -935,10 +1170,31 @@ class EngineHost(
     private fun refreshAllStates() {
         refreshHudAndQueue()
         refreshArmyAndBarracks()
+        refreshCampaignMapInternal()
+        refreshBattleCards()
         refreshBuildMenu()
         refreshSettings()
         refreshSelectedBuildingIfAny()
         captureRenderSnapshot()
+    }
+
+    private fun refreshCampaignMapInternal() {
+        if (nativeHandle == 0L) return
+        val args = buildJsonObject { put("epoch_ms", clock.wallMs()) }.toString()
+        parseCampaignMap(NativeEngine.query(nativeHandle, "campaign_map", args))?.let {
+            _campaignMap.value = it
+        }
+    }
+
+    private fun refreshBattleCards() {
+        if (nativeHandle == 0L) return
+        val list = parseBattleCards(NativeEngine.query(nativeHandle, "battle_cards", "{}"))
+        _battleCards.value = list
+        val curKey = _selectedBattleCardKey.value
+        val stillValid = list.any { it.key == curKey && it.remaining > 0 }
+        if (!stillValid) {
+            _selectedBattleCardKey.value = list.firstOrNull { it.remaining > 0 }?.key
+        }
     }
 
     private fun refreshHudAndQueue() {
@@ -1008,10 +1264,12 @@ class EngineHost(
         val ok = obj["ok"]?.jsonPrimitive?.booleanOrNull ?: false
         if (ok) {
             val dObj = obj["data"]?.jsonObject
-            enterRaidSession(
+            enterBattleSession(
+                mode = GameSessionMode.RAID,
                 battleId = dObj?.get("battle_id")?.jsonPrimitive?.content ?: "",
                 seed = dObj?.get("seed")?.jsonPrimitive?.content ?: "0",
                 waveNum = dObj?.get("wave_number")?.jsonPrimitive?.intOrNull ?: _hud.value.waveNumber,
+                levelId = 0,
                 callEarly = callEarly,
             )
             refreshAllStates()
@@ -1020,10 +1278,17 @@ class EngineHost(
         }
     }
 
-    private fun enterRaidSession(battleId: String, seed: String, waveNum: Int, callEarly: Boolean) {
+    private fun enterBattleSession(
+        mode: GameSessionMode,
+        battleId: String,
+        seed: String,
+        waveNum: Int,
+        levelId: Int,
+        callEarly: Boolean,
+    ) {
         saveNowInternal()
-        session.mode = GameSessionMode.RAID
-        _sessionMode.value = GameSessionMode.RAID
+        session.mode = mode
+        _sessionMode.value = mode
         _battlePaused.value = false
         _battleSpeed2x.value = false
         _battleResult.value = null
@@ -1032,14 +1297,22 @@ class EngineHost(
         activeBattleId = battleId
         activeBattleSeed = seed
         activeBattleWave = waveNum
+        activeCampaignLevelId = levelId
         activeBattleCallEarly = callEarly
         activeBattleStartEpochMs = clock.wallMs()
         activeRallyTicks.clear()
+        activeDeployments.clear()
+        _selectedBattleCardKey.value = null
         checkpointWriteTickCounter = 0
+        if (mode == GameSessionMode.CAMPAIGN) {
+            refreshBattleCards()
+        } else {
+            _battleCards.value = emptyList()
+        }
         writeBattleCheckpointInternal()
     }
 
-    private fun exitRaidSession() {
+    private fun exitBattleSession() {
         saveRepo.deleteBattleCheckpoint()
         session.mode = GameSessionMode.BASE
         _sessionMode.value = GameSessionMode.BASE
@@ -1047,25 +1320,49 @@ class EngineHost(
         _battleResult.value = null
         _battlePaused.value = false
         _battleSpeed2x.value = false
+        _battleCards.value = emptyList()
+        _selectedBattleCardKey.value = null
         _raidGraceSec.value = null
         raidGraceTickAccum = 0
+        activeCampaignLevelId = 0
         activeRallyTicks.clear()
+        activeDeployments.clear()
         saveNowInternal()
     }
 
     private fun writeBattleCheckpointInternal() {
         val tick = _battleHud.value?.tick ?: 0
+        val modeStr = if (session.mode == GameSessionMode.CAMPAIGN) "campaign" else "raid"
         val json = buildJsonObject {
             put("battle_id", activeBattleId)
-            put("mode", "raid")
+            put("mode", modeStr)
             put("seed", activeBattleSeed)
             put("wave_number", activeBattleWave)
             put("call_early", activeBattleCallEarly)
-            put("deployments", JsonArray(emptyList()))
+            if (activeCampaignLevelId > 0) {
+                put("level_id", activeCampaignLevelId)
+            } else {
+                put("level_id", kotlinx.serialization.json.JsonNull)
+            }
+            put(
+                "deployments",
+                buildJsonArray {
+                    activeDeployments.forEach { d ->
+                        add(
+                            buildJsonObject {
+                                put("tick", d.tick)
+                                put("entity", d.entity)
+                                put("x_mt", d.xMt)
+                                put("y_mt", d.yMt)
+                            },
+                        )
+                    }
+                },
+            )
             put("rally_ticks", buildJsonArray { activeRallyTicks.forEach { add(JsonPrimitive(it)) } })
             put("checkpoint_tick", tick)
             put("started_epoch_ms", activeBattleStartEpochMs)
-            put("deployed_unit_ids", JsonArray(emptyList()))
+            put("deployed_unit_ids", buildJsonArray { activeDeployments.forEach { add(JsonPrimitive(it.entity)) } })
         }.toString()
         saveRepo.writeBattleCheckpoint(json)
     }
@@ -1176,6 +1473,10 @@ class EngineHost(
             ended = b["ended"]?.jsonPrimitive?.booleanOrNull ?: false,
             battleId = b["battle_id"]?.jsonPrimitive?.content ?: "",
             mode = b["mode"]?.jsonPrimitive?.content ?: "raid",
+            levelId = b["level_id"]?.jsonPrimitive?.intOrNull ?: 0,
+            levelName = b["level_name"]?.jsonPrimitive?.content ?: "",
+            timerStarted = b["timer_started"]?.jsonPrimitive?.booleanOrNull ?: false,
+            canDeploy = b["can_deploy"]?.jsonPrimitive?.booleanOrNull ?: false,
             tick = b["tick"]?.jsonPrimitive?.int ?: 0,
             timeRemainingSec = b["time_remaining_sec"]?.jsonPrimitive?.int ?: 0,
             destructionPct = b["destruction_pct"]?.jsonPrimitive?.int ?: 0,
@@ -1185,6 +1486,77 @@ class EngineHost(
             heroAlive = b["hero_alive"]?.jsonPrimitive?.booleanOrNull ?: false,
             heroRallyReady = b["hero_rally_ready"]?.jsonPrimitive?.booleanOrNull ?: false,
             heroRallyCdSec = b["hero_rally_cd_sec"]?.jsonPrimitive?.int ?: 0,
+        )
+    }
+
+    private fun parseBattleCards(raw: String): List<BattleTroopCardUi> {
+        val obj = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull() ?: return emptyList()
+        val arr = obj["cards"]?.jsonArray ?: return emptyList()
+        return arr.map { el ->
+            val c = el.jsonObject
+            BattleTroopCardUi(
+                type = c["type"]?.jsonPrimitive?.content ?: "",
+                typeId = c["type_id"]?.jsonPrimitive?.intOrNull ?: 0,
+                level = c["level"]?.jsonPrimitive?.intOrNull ?: 1,
+                isHero = c["is_hero"]?.jsonPrimitive?.booleanOrNull ?: false,
+                remaining = c["remaining"]?.jsonPrimitive?.intOrNull ?: 0,
+                total = c["total"]?.jsonPrimitive?.intOrNull ?: 0,
+                unitIds = c["unit_ids"]?.jsonArray?.mapNotNull { it.jsonPrimitive.content } ?: emptyList(),
+            )
+        }
+    }
+
+    private fun parseCampaignMap(raw: String): CampaignMapUiState? {
+        val obj = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull() ?: return null
+        val arr = obj["levels"]?.jsonArray ?: return null
+        val levels = arr.map { el ->
+            val lv = el.jsonObject
+            val defs = lv["defenses"]?.jsonArray?.map { d ->
+                val doj = d.jsonObject
+                CampaignUnitSummaryUi(
+                    type = doj["type"]?.jsonPrimitive?.content ?: "",
+                    level = doj["level"]?.jsonPrimitive?.intOrNull ?: 1,
+                    count = doj["count"]?.jsonPrimitive?.intOrNull ?: 0,
+                )
+            } ?: emptyList()
+            val mons = lv["monsters"]?.jsonArray?.map { m ->
+                val moj = m.jsonObject
+                CampaignUnitSummaryUi(
+                    type = moj["type"]?.jsonPrimitive?.content ?: "",
+                    level = moj["level"]?.jsonPrimitive?.intOrNull ?: 1,
+                    count = moj["count"]?.jsonPrimitive?.intOrNull ?: 0,
+                )
+            } ?: emptyList()
+            CampaignLevelUi(
+                id = lv["id"]?.jsonPrimitive?.intOrNull ?: 0,
+                act = lv["act"]?.jsonPrimitive?.intOrNull ?: 1,
+                name = lv["name"]?.jsonPrimitive?.content ?: "",
+                recommendedTh = lv["recommended_th"]?.jsonPrimitive?.intOrNull ?: 1,
+                difficultyTier = lv["difficulty_tier"]?.jsonPrimitive?.intOrNull ?: 1,
+                isBoss = lv["is_boss"]?.jsonPrimitive?.booleanOrNull ?: false,
+                tent = lv["tent"]?.jsonPrimitive?.content ?: "command_tent",
+                unlocked = lv["unlocked"]?.jsonPrimitive?.booleanOrNull ?: false,
+                stars = lv["stars"]?.jsonPrimitive?.intOrNull ?: 0,
+                lootClaimedPct = lv["loot_claimed_pct"]?.jsonPrimitive?.intOrNull ?: 0,
+                isReplay = lv["is_replay"]?.jsonPrimitive?.booleanOrNull ?: false,
+                replayFatigueBp = lv["replay_fatigue_bp"]?.jsonPrimitive?.intOrNull ?: 10000,
+                firstClearLoot = parseCost(lv["first_clear_loot"]?.jsonObject),
+                previewLoot3Star = parseCost(lv["preview_loot_3star"]?.jsonObject),
+                wallLevel = lv["wall_level"]?.jsonPrimitive?.intOrNull ?: 0,
+                wallCount = lv["wall_count"]?.jsonPrimitive?.intOrNull ?: 0,
+                defenses = defs,
+                monsters = mons,
+                canBattle = lv["can_battle"]?.jsonPrimitive?.booleanOrNull ?: false,
+                disabledReason = lv["disabled_reason"]?.jsonPrimitive?.content ?: "",
+            )
+        }
+        return CampaignMapUiState(
+            highestUnlockedLevel = obj["highest_unlocked_level"]?.jsonPrimitive?.intOrNull ?: 1,
+            totalStars = obj["total_stars"]?.jsonPrimitive?.intOrNull ?: 0,
+            maxStars = obj["max_stars"]?.jsonPrimitive?.intOrNull ?: 60,
+            playerThLevel = obj["player_th_level"]?.jsonPrimitive?.intOrNull ?: 1,
+            deployableCount = obj["deployable_count"]?.jsonPrimitive?.intOrNull ?: 0,
+            levels = levels,
         )
     }
 
@@ -1292,14 +1664,20 @@ class EngineHost(
                 startLevel = f["start_level"]?.jsonPrimitive?.int ?: 1,
                 finalLevel = f["final_level"]?.jsonPrimitive?.int ?: 1,
                 xpGained = f["xp_gained"]?.jsonPrimitive?.long ?: 0L,
+                startXp = f["start_xp"]?.jsonPrimitive?.longOrNull ?: 0L,
+                finalXp = f["final_xp"]?.jsonPrimitive?.longOrNull ?: 0L,
+                nextLevelXp = f["next_level_xp"]?.jsonPrimitive?.longOrNull ?: 100L,
                 finalHp = f["final_hp"]?.jsonPrimitive?.int ?: 0,
                 maxHp = f["max_hp"]?.jsonPrimitive?.int ?: 0,
                 survived = f["survived"]?.jsonPrimitive?.booleanOrNull ?: false,
+                permanentlyLost = f["permanently_lost"]?.jsonPrimitive?.booleanOrNull ?: false,
+                returning = f["returning"]?.jsonPrimitive?.booleanOrNull ?: false,
                 isHero = f["is_hero"]?.jsonPrimitive?.booleanOrNull ?: false,
             )
         } ?: emptyList()
         return BattleResultUiState(
             battleId = obj["battle_id"]?.jsonPrimitive?.content ?: "",
+            mode = obj["mode"]?.jsonPrimitive?.content ?: "raid",
             outcome = obj["outcome"]?.jsonPrimitive?.content ?: "victory",
             ticks = obj["ticks"]?.jsonPrimitive?.int ?: 0,
             destructionPct = obj["destruction_pct"]?.jsonPrimitive?.int ?: 0,
@@ -1307,6 +1685,11 @@ class EngineHost(
             waveNumber = obj["wave_number"]?.jsonPrimitive?.int ?: 1,
             isBossWave = obj["is_boss_wave"]?.jsonPrimitive?.booleanOrNull ?: false,
             callEarly = obj["call_early"]?.jsonPrimitive?.booleanOrNull ?: false,
+            levelId = obj["level_id"]?.jsonPrimitive?.intOrNull ?: 0,
+            levelName = obj["level_name"]?.jsonPrimitive?.content ?: "",
+            isReplay = obj["is_replay"]?.jsonPrimitive?.booleanOrNull ?: false,
+            lootClaimedPct = obj["loot_claimed_pct"]?.jsonPrimitive?.intOrNull ?: 0,
+            fatigueBp = obj["fatigue_bp"]?.jsonPrimitive?.intOrNull ?: 10000,
             lootGained = parseCost(obj["loot_gained"]?.jsonObject),
             plunderLost = parseCost(obj["plunder_lost"]?.jsonObject),
             unitFates = fates,
@@ -1317,12 +1700,23 @@ class EngineHost(
         val obj = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull() ?: return null
         val battleId = obj["battle_id"]?.jsonPrimitive?.content ?: return null
         val rallyTicks = obj["rally_ticks"]?.jsonArray?.mapNotNull { it.jsonPrimitive.intOrNull } ?: emptyList()
+        val deployments = obj["deployments"]?.jsonArray?.mapNotNull { el ->
+            val d = el.jsonObject
+            CheckpointDeploymentUi(
+                tick = d["tick"]?.jsonPrimitive?.intOrNull ?: 0,
+                entity = d["entity"]?.jsonPrimitive?.content ?: return@mapNotNull null,
+                xMt = d["x_mt"]?.jsonPrimitive?.intOrNull ?: 500,
+                yMt = d["y_mt"]?.jsonPrimitive?.intOrNull ?: 500,
+            )
+        } ?: emptyList()
         return BattleCheckpointData(
             battleId = battleId,
             mode = obj["mode"]?.jsonPrimitive?.content ?: "raid",
             seed = obj["seed"]?.jsonPrimitive?.content ?: "0",
             waveNumber = obj["wave_number"]?.jsonPrimitive?.intOrNull ?: 1,
             callEarly = obj["call_early"]?.jsonPrimitive?.booleanOrNull ?: false,
+            levelId = obj["level_id"]?.jsonPrimitive?.intOrNull ?: 0,
+            deployments = deployments,
             rallyTicks = rallyTicks,
             checkpointTick = obj["checkpoint_tick"]?.jsonPrimitive?.intOrNull ?: 0,
             startedEpochMs = obj["started_epoch_ms"]?.jsonPrimitive?.longOrNull ?: 0L,
