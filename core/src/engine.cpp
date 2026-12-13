@@ -2,6 +2,7 @@
 #include <clashdev/army.h>
 #include <clashdev/battle.h>
 #include <clashdev/builder_queue.h>
+#include <clashdev/campaign.h>
 #include <clashdev/economy.h>
 #include <clashdev/math.h>
 #include <clashdev/offline.h>
@@ -400,8 +401,19 @@ Engine::Result Engine::execute(const std::string& cmdJson) {
         return startRaid(false);
     }
 
+    if (cmd == "BATTLE_BEGIN_CAMPAIGN") {
+        if (!j.contains("level_id") || !j["level_id"].is_number_integer()) {
+            return makeResult(ErrorCode::ERR_BAD_PARAMS);
+        }
+        const int32_t levelId = j["level_id"].get<int32_t>();
+        const int64_t epochMs = j.contains("epoch_ms") && j["epoch_ms"].is_number_integer()
+                                    ? j["epoch_ms"].get<int64_t>()
+                                    : state_.meta.last_saved_epoch_ms;
+        return startCampaign(levelId, epochMs);
+    }
+
     if (cmd == "DEPLOY_UNIT") {
-        if (!battle_ || battle_->isEnded()) {
+        if (!battle_ || battle_->isEnded() || battle_->setup().mode == BattleMode::Raid) {
             return makeResult(ErrorCode::ERR_WRONG_STATE);
         }
         if (!j.contains("unit_id") || !j["unit_id"].is_string() ||
@@ -409,17 +421,43 @@ Engine::Result Engine::execute(const std::string& cmdJson) {
             !j.contains("y_mt") || !j["y_mt"].is_number_integer()) {
             return makeResult(ErrorCode::ERR_BAD_PARAMS);
         }
+        const std::string unitId = j["unit_id"].get<std::string>();
         const int32_t xMt = j["x_mt"].get<int32_t>();
         const int32_t yMt = j["y_mt"].get<int32_t>();
-        const int32_t tx = xMt / 1000;
-        const int32_t ty = yMt / 1000;
-        const int32_t edgeDist = std::min(std::min(tx, ty), std::min(39 - tx, 39 - ty));
-        if (!config_.isWalkableTile(tx, ty) || edgeDist > 1) {
+        const int32_t mapW = config_.constants().map_w;
+        const int32_t mapH = config_.constants().map_h;
+        if (xMt < 0 || yMt < 0 || xMt >= mapW * 1000 || yMt >= mapH * 1000) {
             return makeResult(ErrorCode::ERR_BAD_TERRAIN);
         }
+        const int32_t tx = xMt / 1000;
+        const int32_t ty = yMt / 1000;
+        const int32_t edgeDist = std::min(std::min(tx, ty), std::min(mapW - 1 - tx, mapH - 1 - ty));
+        if (edgeDist > 1 || (battle_->setup().has_terrain_blocks && !config_.isWalkableTile(tx, ty))) {
+            return makeResult(ErrorCode::ERR_BAD_TERRAIN);
+        }
+        ErrorCode depErr = ErrorCode::OK;
+        if (!battle_->canDeployUnit(unitId, &depErr)) {
+            return makeResult(depErr);
+        }
+        if (state_.army.hero.id == unitId) {
+            state_.army.hero.state = "away";
+        } else {
+            for (auto& t : state_.army.troops) {
+                if (t.id == unitId) {
+                    t.state = "away";
+                    break;
+                }
+            }
+        }
+        const int32_t scheduledTick = battle_->tick();
         battle_->command(BattleCommand{
-            BattleCommand::Type::DeployUnit, j["unit_id"].get<std::string>(), xMt, yMt, -1});
-        return makeResult(ErrorCode::OK);
+            BattleCommand::Type::DeployUnit, unitId, xMt, yMt, -1});
+        return makeResult(ErrorCode::OK, nlohmann::json{
+            {"tick", scheduledTick},
+            {"unit_id", unitId},
+            {"x_mt", xMt},
+            {"y_mt", yMt}
+        }.dump());
     }
 
     if (cmd == "USE_HERO_RALLY") {
@@ -450,9 +488,18 @@ Engine::Result Engine::execute(const std::string& cmdJson) {
         if (!battle_ || !battle_->isEnded()) {
             return makeResult(ErrorCode::ERR_WRONG_STATE);
         }
+        if (j.contains("epoch_ms") && j["epoch_ms"].is_number_integer()) {
+            const int64_t ep = j["epoch_ms"].get<int64_t>();
+            if (ep > 0) {
+                battle_->setNowEpochMs(ep);
+                if (ep > state_.meta.last_saved_epoch_ms) {
+                    state_.meta.last_saved_epoch_ms = ep;
+                }
+            }
+        }
+        const std::string resStr = battleResult();
         const BattleResult res = battle_->buildResult(state_, config_);
         BattleSim::applyResultToGameState(state_, config_, res);
-        const std::string resStr = battleResult();
         battle_.reset();
         return makeResult(ErrorCode::OK, resStr);
     }
@@ -898,21 +945,34 @@ std::string Engine::query(const std::string& name, const std::string& argsJson) 
                 {"hero_level", state_.army.hero.level},
                 {"hero_state", state_.army.hero.state}
             }},
-            {"battle", battle_ ? nlohmann::json{
-                {"active", true},
-                {"ended", battle_->isEnded()},
-                {"battle_id", battle_->setup().battle_id},
-                {"mode", "raid"},
-                {"tick", battle_->tick()},
-                {"time_remaining_sec", battle_->timeRemainingSec()},
-                {"destruction_pct", battle_->destructionPct()},
-                {"stars", battle_->stars()},
-                {"wave_number", battle_->setup().wave_number},
-                {"is_boss_wave", battle_->setup().is_boss_wave},
-                {"hero_alive", battle_->heroAlive()},
-                {"hero_rally_ready", battle_->heroRallyReady()},
-                {"hero_rally_cd_sec", battle_->heroRallyCdSec()}
-            } : nlohmann::json(nullptr)}
+            {"battle", battle_ ? [&]() {
+                const BattleMode m = battle_->setup().mode;
+                const char* modeStr = (m == BattleMode::Campaign) ? "campaign"
+                                    : (m == BattleMode::LanAttack) ? "lan_attack"
+                                                                   : "raid";
+                const CampaignLevelDef* clv = (m == BattleMode::Campaign)
+                    ? config_.findCampaignLevel(battle_->setup().campaign_level_id)
+                    : nullptr;
+                return nlohmann::json{
+                    {"active", true},
+                    {"ended", battle_->isEnded()},
+                    {"battle_id", battle_->setup().battle_id},
+                    {"mode", modeStr},
+                    {"level_id", battle_->setup().campaign_level_id},
+                    {"level_name", clv ? clv->name : ""},
+                    {"timer_started", battle_->timerStarted()},
+                    {"can_deploy", m != BattleMode::Raid && !battle_->isEnded()},
+                    {"tick", battle_->tick()},
+                    {"time_remaining_sec", battle_->timeRemainingSec()},
+                    {"destruction_pct", battle_->destructionPct()},
+                    {"stars", battle_->stars()},
+                    {"wave_number", battle_->setup().wave_number},
+                    {"is_boss_wave", battle_->setup().is_boss_wave},
+                    {"hero_alive", battle_->heroAlive()},
+                    {"hero_rally_ready", battle_->heroRallyReady()},
+                    {"hero_rally_cd_sec", battle_->heroRallyCdSec()}
+                };
+            }() : nlohmann::json(nullptr)}
         }.dump();
     }
 
@@ -1069,21 +1129,157 @@ std::string Engine::query(const std::string& name, const std::string& argsJson) 
     if (name == "battle_cards") {
         nlohmann::json cards = nlohmann::json::array();
         if (battle_) {
-            std::map<std::pair<std::string, int32_t>, int32_t> counts;
+            struct CardBucket {
+                std::string type;
+                int32_t type_id = 0;
+                int32_t level = 1;
+                bool is_hero = false;
+                int32_t total = 0;
+                std::vector<std::string> available_ids;
+            };
+            std::map<std::pair<std::string, int32_t>, CardBucket> buckets;
             for (const auto& u : battle_->units()) {
-                if (u.is_player_owned && !u.deployed) {
-                    counts[{u.type, u.level}] += 1;
+                if (!u.is_player_owned) continue;
+                const std::pair<std::string, int32_t> key{u.type, u.level};
+                auto& b = buckets[key];
+                b.type = u.type;
+                b.type_id = u.type_id;
+                b.level = u.level;
+                b.is_hero = u.is_hero;
+                b.total += 1;
+                if (!u.deployed) {
+                    b.available_ids.push_back(u.source_id);
                 }
             }
-            for (const auto& kv : counts) {
+            auto appendCard = [&](const CardBucket& b) {
                 cards.push_back({
-                    {"type", kv.first.first},
-                    {"level", kv.first.second},
-                    {"remaining", kv.second}
+                    {"type", b.type},
+                    {"type_id", b.type_id},
+                    {"level", b.level},
+                    {"is_hero", b.is_hero},
+                    {"remaining", static_cast<int32_t>(b.available_ids.size())},
+                    {"total", b.total},
+                    {"unit_ids", b.available_ids}
                 });
+            };
+            for (const auto& kv : buckets) {
+                if (kv.second.is_hero) {
+                    appendCard(kv.second);
+                }
+            }
+            for (const auto& kv : buckets) {
+                if (!kv.second.is_hero) {
+                    appendCard(kv.second);
+                }
             }
         }
         return nlohmann::json{{"cards", cards}}.dump();
+    }
+
+    if (name == "campaign_map") {
+        const nlohmann::json args = nlohmann::json::parse(argsJson, nullptr, false);
+        int64_t epochMs = state_.meta.last_saved_epoch_ms;
+        if (args.is_object() && args.contains("epoch_ms") && args["epoch_ms"].is_number_integer()) {
+            const int64_t reqEp = args["epoch_ms"].get<int64_t>();
+            if (reqEp > 0) {
+                epochMs = reqEp;
+            }
+        }
+        int32_t deployableCount = (state_.army.hero.state == "stationed") ? 1 : 0;
+        for (const auto& t : state_.army.troops) {
+            if (t.state == "stationed") {
+                ++deployableCount;
+            }
+        }
+        int32_t totalStars = 0;
+        nlohmann::json levelsArr = nlohmann::json::array();
+        for (const auto& lv : config_.campaignLevels()) {
+            const std::string key = std::to_string(lv.id);
+            const bool unlocked = CampaignRules::isUnlocked(state_, lv.id);
+            int32_t stars = 0;
+            const auto stIt = state_.campaign_progress.stars_by_level.find(key);
+            if (stIt != state_.campaign_progress.stars_by_level.end()) {
+                stars = stIt->second;
+            }
+            totalStars += stars;
+            int32_t claimedPct = 0;
+            const auto clIt = state_.campaign_progress.loot_claimed_pct_by_level.find(key);
+            if (clIt != state_.campaign_progress.loot_claimed_pct_by_level.end()) {
+                claimedPct = clIt->second;
+            }
+            const CampaignLootOutcome preview3 = CampaignRules::lootFor(state_, config_, lv, 3, epochMs);
+
+            std::map<std::pair<std::string, int32_t>, int32_t> defCounts;
+            for (const auto& s : lv.structures) {
+                if (s.type == "archer_tower" || s.type == "cannon" || s.type == "mortar") {
+                    defCounts[{s.type, s.level}] += 1;
+                }
+            }
+            nlohmann::json defArr = nlohmann::json::array();
+            for (const auto& kv : defCounts) {
+                defArr.push_back({
+                    {"type", kv.first.first},
+                    {"level", kv.first.second},
+                    {"count", kv.second}
+                });
+            }
+
+            std::map<std::pair<std::string, int32_t>, int32_t> monCounts;
+            for (const auto& m : lv.monsters) {
+                monCounts[{m.type, m.level}] += 1;
+            }
+            nlohmann::json monArr = nlohmann::json::array();
+            for (const auto& kv : monCounts) {
+                monArr.push_back({
+                    {"type", kv.first.first},
+                    {"level", kv.first.second},
+                    {"count", kv.second}
+                });
+            }
+
+            std::string disabledReason;
+            if (!unlocked) {
+                disabledReason = "ERR_LOCKED";
+            } else if (deployableCount == 0) {
+                disabledReason = "ERR_WRONG_STATE";
+            }
+
+            levelsArr.push_back({
+                {"id", lv.id},
+                {"act", lv.act},
+                {"name", lv.name},
+                {"recommended_th", lv.recommended_th},
+                {"difficulty_tier", lv.difficulty_tier},
+                {"is_boss", lv.is_boss},
+                {"tent", lv.tent},
+                {"unlocked", unlocked},
+                {"stars", stars},
+                {"loot_claimed_pct", claimedPct},
+                {"is_replay", preview3.is_replay},
+                {"replay_fatigue_bp", preview3.fatigue_bp},
+                {"first_clear_loot", costToJson(lv.first_clear_loot)},
+                {"preview_loot_3star", {
+                    {"wood", preview3.loot.wood},
+                    {"stone", preview3.loot.stone},
+                    {"food", preview3.loot.food},
+                    {"gold", preview3.loot.gold}
+                }},
+                {"wall_level", lv.walls.level},
+                {"wall_count", static_cast<int32_t>(lv.walls.tiles.size())},
+                {"defenses", defArr},
+                {"monsters", monArr},
+                {"can_battle", disabledReason.empty()},
+                {"disabled_reason", disabledReason}
+            });
+        }
+        return nlohmann::json{
+            {"highest_unlocked_level", state_.campaign_progress.highest_unlocked_level},
+            {"total_stars", totalStars},
+            {"max_stars", static_cast<int32_t>(config_.campaignLevels().size()) * 3},
+            {"player_th_level", state_.town_hall_level},
+            {"deployable_count", deployableCount},
+            {"levels", levelsArr}
+        }.dump();
     }
 
     if (name == "buildings") {
@@ -1641,6 +1837,109 @@ Engine::Result Engine::startRaid(bool callEarly) {
     }.dump());
 }
 
+Engine::Result Engine::startCampaign(int32_t levelId, int64_t epochMs) {
+    if (battle_) {
+        return makeResult(ErrorCode::ERR_WRONG_STATE);
+    }
+    const CampaignLevelDef* lv = config_.findCampaignLevel(levelId);
+    if (!lv) {
+        return makeResult(ErrorCode::ERR_NOT_FOUND);
+    }
+    if (!CampaignRules::isUnlocked(state_, levelId)) {
+        return makeResult(ErrorCode::ERR_LOCKED);
+    }
+    int32_t deployable = (state_.army.hero.state == "stationed" || state_.army.hero.state == "away") ? 1 : 0;
+    for (const auto& t : state_.army.troops) {
+        if (t.state == "stationed" || t.state == "away") {
+            ++deployable;
+        }
+    }
+    if (deployable == 0) {
+        return makeResult(ErrorCode::ERR_WRONG_STATE);
+    }
+
+    const int64_t effectiveEpoch = (epochMs > 0) ? epochMs : state_.meta.last_saved_epoch_ms;
+    if (effectiveEpoch > state_.meta.last_saved_epoch_ms) {
+        state_.meta.last_saved_epoch_ms = effectiveEpoch;
+    }
+
+    const std::string key = std::to_string(levelId);
+    uint64_t replayCount = 0;
+    const auto repIt = state_.campaign_progress.replay_epochs_ms_by_level.find(key);
+    if (repIt != state_.campaign_progress.replay_epochs_ms_by_level.end()) {
+        replayCount = static_cast<uint64_t>(repIt->second.size());
+    }
+    const uint64_t pLow = fnv1a64(state_.meta.player_id);
+    const uint64_t seed = hash64(pLow ^ (static_cast<uint64_t>(levelId) * 0x9e3779b97f4a7c15ULL) ^ replayCount);
+
+    BattleSetup setup;
+    setup.battle_id = makeDeterministicUuidV4(hash64(seed ^ static_cast<uint64_t>(sim_tick_)));
+    setup.mode = BattleMode::Campaign;
+    setup.seed = seed;
+    setup.campaign_level_id = levelId;
+    setup.now_epoch_ms = effectiveEpoch;
+    setup.difficulty_tier = lv->difficulty_tier;
+    setup.duration_cap_sec = config_.constants().battle_duration_sec;
+    setup.wave_number = levelId;
+    setup.is_boss_wave = lv->is_boss;
+    setup.town_hall_level = state_.town_hall_level;
+    setup.has_terrain_blocks = false;
+
+    int32_t sIdx = 1;
+    for (const auto& s : lv->structures) {
+        BattleBuildingInput bi;
+        bi.id = "c_bld_" + std::to_string(sIdx++);
+        bi.type = s.type;
+        bi.level = std::max<int32_t>(1, s.level);
+        bi.grid_x = s.x;
+        bi.grid_y = s.y;
+        bi.max_hp = config_.scaledHp(s.type, bi.level);
+        bi.current_hp = bi.max_hp;
+        setup.defender_buildings.push_back(bi);
+    }
+    int32_t wIdx = 1;
+    for (const auto& wt : lv->walls.tiles) {
+        BattleBuildingInput bi;
+        bi.id = "c_wall_" + std::to_string(wIdx++);
+        bi.type = "wall";
+        bi.level = std::max<int32_t>(1, lv->walls.level);
+        bi.grid_x = wt.first;
+        bi.grid_y = wt.second;
+        bi.max_hp = config_.scaledHp("wall", bi.level);
+        bi.current_hp = bi.max_hp;
+        setup.defender_buildings.push_back(bi);
+    }
+
+    int32_t mIdx = 1;
+    for (const auto& m : lv->monsters) {
+        BattleMonsterSpawn ms;
+        ms.id = "c_mon_" + std::to_string(mIdx++);
+        ms.type = m.type;
+        ms.level = std::max<int32_t>(1, m.level);
+        ms.x_mt = m.x * 1000 + 500;
+        ms.y_mt = m.y * 1000 + 500;
+        ms.spawn_tick = 0;
+        ms.is_garrison = true;
+        setup.monster_spawns.push_back(ms);
+    }
+
+    setup.attacker_hero = state_.army.hero;
+    setup.include_attacker_hero =
+        (state_.army.hero.state == "stationed" || state_.army.hero.state == "away");
+    setup.attacker_troops = state_.army.troops;
+
+    battle_ = std::make_unique<BattleSim>(BattleSim::create(config_, setup));
+
+    return makeResult(ErrorCode::OK, nlohmann::json{
+        {"battle_id", setup.battle_id},
+        {"level_id", lv->id},
+        {"level_name", lv->name},
+        {"act", lv->act},
+        {"is_boss", lv->is_boss},
+        {"seed", std::to_string(seed)}
+    }.dump());
+}
+
 std::string Engine::battleStep(int32_t ticks) {
     nlohmann::json out = nlohmann::json::array();
     if (!battle_ || ticks <= 0) {
@@ -1650,9 +1949,17 @@ std::string Engine::battleStep(int32_t ticks) {
         const auto evs = battle_->step();
         for (const auto& ev : evs) {
             nlohmann::json j = {{"type", ev.type}};
-            if (!ev.id.empty()) j["id"] = ev.id;
-            if (ev.level > 0) j["level"] = ev.level;
-            if (ev.stars > 0) j["stars"] = ev.stars;
+            if (ev.type == "UNIT_LEVEL_UP") {
+                j["unit_id"] = ev.id;
+                j["level"] = ev.level;
+            } else if (ev.type == "STAR_EARNED") {
+                j["n"] = ev.stars;
+                j["stars"] = ev.stars;
+            } else {
+                if (!ev.id.empty()) j["id"] = ev.id;
+                if (ev.level > 0) j["level"] = ev.level;
+                if (ev.stars > 0) j["stars"] = ev.stars;
+            }
             if (!ev.outcome.empty()) {
                 j["outcome"] = ev.outcome;
                 j["destruction_pct"] = ev.destruction_pct;
@@ -1668,6 +1975,12 @@ std::string Engine::battleResult() const {
         return "{}";
     }
     const BattleResult r = battle_->buildResult(state_, config_);
+    const char* modeStr = (r.mode == BattleMode::Campaign) ? "campaign"
+                        : (r.mode == BattleMode::LanAttack) ? "lan_attack"
+                                                            : "raid";
+    const CampaignLevelDef* clv = (r.mode == BattleMode::Campaign)
+        ? config_.findCampaignLevel(r.campaign_level_id)
+        : nullptr;
     const char* outStr = (r.outcome == BattleOutcome::Victory) ? "victory"
                        : (r.outcome == BattleOutcome::Defeat) ? "defeat"
                        : (r.outcome == BattleOutcome::Retreat) ? "retreat"
@@ -1680,14 +1993,20 @@ std::string Engine::battleResult() const {
             {"start_level", f.start_level},
             {"final_level", f.final_level},
             {"xp_gained", f.xp_gained},
+            {"start_xp", f.start_xp},
+            {"final_xp", f.final_xp},
+            {"next_level_xp", f.next_level_xp},
             {"final_hp", f.final_hp},
             {"max_hp", f.max_hp},
             {"survived", f.survived},
+            {"permanently_lost", f.permanently_lost},
+            {"returning", f.returning},
             {"is_hero", f.is_hero}
         });
     }
     return nlohmann::json{
         {"battle_id", r.battle_id},
+        {"mode", modeStr},
         {"outcome", outStr},
         {"ticks", r.ticks},
         {"destruction_pct", r.destruction_pct},
@@ -1695,6 +2014,11 @@ std::string Engine::battleResult() const {
         {"wave_number", r.wave_number},
         {"is_boss_wave", r.is_boss_wave},
         {"call_early", r.call_early},
+        {"level_id", r.campaign_level_id},
+        {"level_name", clv ? clv->name : ""},
+        {"is_replay", r.is_replay},
+        {"loot_claimed_pct", r.new_claimed_pct},
+        {"fatigue_bp", r.fatigue_bp},
         {"state_hash", std::to_string(r.state_hash)},
         {"loot_gained", {
             {"wood", r.loot_gained.wood},

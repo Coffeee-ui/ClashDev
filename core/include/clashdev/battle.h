@@ -54,6 +54,8 @@ struct BattleSetup {
     int32_t wave_number = 1;
     bool is_boss_wave = false;
     bool call_early = false;
+    int32_t campaign_level_id = 0;
+    int64_t now_epoch_ms = 0;
     int32_t town_hall_level = 1;
     bool has_terrain_blocks = true;
 
@@ -192,6 +194,7 @@ struct BattleUnitEntity {
     std::vector<Tile> path;
     size_t path_index = 0;
 
+    int64_t start_xp = 0;
     int64_t milli_xp = 0;
     bool alive = true;
     bool deployed = true;
@@ -237,6 +240,11 @@ struct UnitBattleFate {
     int32_t max_hp = 0;
     bool survived = true;
     bool is_hero = false;
+    int64_t start_xp = 0;
+    int64_t final_xp = 0;
+    int64_t next_level_xp = 0;
+    bool permanently_lost = false;
+    bool returning = false;
 };
 
 struct PendingMonsterSpawn {
@@ -254,6 +262,11 @@ struct BattleResult {
     int32_t wave_number = 1;
     bool is_boss_wave = false;
     bool call_early = false;
+    int32_t campaign_level_id = 0;
+    bool is_replay = false;
+    int32_t new_claimed_pct = 0;
+    int32_t fatigue_bp = 10000;
+    int64_t now_epoch_ms = 0;
     uint64_t state_hash = 0;
     ResourceBundle loot_gained;
     ResourceBundle plunder_lost;
@@ -282,10 +295,13 @@ public:
     const std::vector<BattleUnitEntity>& units() const { return units_; }
     const std::vector<BattleProjectile>& projectiles() const { return projectiles_; }
     const std::vector<BattleFx>& fx() const { return fx_; }
+    bool timerStarted() const { return timer_started_; }
     int32_t timeRemainingSec() const;
     int32_t heroRallyCdSec() const;
     bool heroRallyReady() const;
     bool heroAlive() const;
+    void setNowEpochMs(int64_t epochMs) { setup_.now_epoch_ms = epochMs; }
+    bool canDeployUnit(const std::string& unitId, ErrorCode* outErr) const;
 
     BattleResult buildResult(const GameState& homeState, const GameConfig& config) const;
     static void applyResultToGameState(GameState& state,

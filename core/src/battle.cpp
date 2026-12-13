@@ -1,5 +1,6 @@
 #include <clashdev/battle.h>
 #include <clashdev/army.h>
+#include <clashdev/campaign.h>
 #include <clashdev/economy.h>
 #include <clashdev/engine.h>
 #include <clashdev/math.h>
@@ -239,6 +240,7 @@ BattleSim BattleSim::create(const GameConfig& config, const BattleSetup& setup) 
     auto makePlayerEntity = [&](const std::string& id,
                                 const std::string& type,
                                 int32_t level,
+                                int64_t startXp,
                                 int32_t curHp,
                                 bool isHero,
                                 uint8_t team,
@@ -252,6 +254,7 @@ BattleSim BattleSim::create(const GameConfig& config, const BattleSetup& setup) 
         u.type = type;
         u.render_kind = 2;
         u.level = level;
+        u.start_xp = startXp;
         u.team = team;
         u.is_player_owned = playerOwned;
         u.is_hero = isHero;
@@ -312,21 +315,24 @@ BattleSim BattleSim::create(const GameConfig& config, const BattleSetup& setup) 
     if (hasDefHero && tileIdx < homeTiles.size()) {
         const Tile& ht = homeTiles[tileIdx++];
         sim.units_.push_back(makePlayerEntity(
-            setup.defender_hero.id, "hero", setup.defender_hero.level, setup.defender_hero.current_hp,
+            setup.defender_hero.id, "hero", setup.defender_hero.level, setup.defender_hero.xp,
+            setup.defender_hero.current_hp,
             true, defTeam, defOwned, true, ht.x * 1000 + 500, ht.y * 1000 + 500));
     }
     for (const auto& t : sortedDef) {
         if (t.state != "stationed") continue;
         const Tile ht = (tileIdx < homeTiles.size()) ? homeTiles[tileIdx++] : Tile{18, 15};
         sim.units_.push_back(makePlayerEntity(
-            t.id, t.type, t.level, t.current_hp,
+            t.id, t.type, t.level, t.xp, t.current_hp,
             false, defTeam, defOwned, true, ht.x * 1000 + 500, ht.y * 1000 + 500));
     }
 
-    // Attacker troops & hero (Campaign / LAN Attack, awaiting DEPLOY_UNIT)
-    if (setup.include_attacker_hero && setup.attacker_hero.state == "stationed") {
+    // Attacker troops & hero (Campaign / LAN Attack, awaiting DEPLOY_UNIT; accept stationed or checkpoint away)
+    if (setup.include_attacker_hero &&
+        (setup.attacker_hero.state == "stationed" || setup.attacker_hero.state == "away")) {
         sim.units_.push_back(makePlayerEntity(
-            setup.attacker_hero.id, "hero", setup.attacker_hero.level, setup.attacker_hero.current_hp,
+            setup.attacker_hero.id, "hero", setup.attacker_hero.level, setup.attacker_hero.xp,
+            setup.attacker_hero.current_hp,
             true, 0, true, false, 0, 0));
     }
     std::vector<TroopState> sortedAtk = setup.attacker_troops;
@@ -334,9 +340,9 @@ BattleSim BattleSim::create(const GameConfig& config, const BattleSetup& setup) 
         return entityOrderKey(a.id) < entityOrderKey(b.id);
     });
     for (const auto& t : sortedAtk) {
-        if (t.state != "stationed") continue;
+        if (t.state != "stationed" && t.state != "away") continue;
         sim.units_.push_back(makePlayerEntity(
-            t.id, t.type, t.level, t.current_hp,
+            t.id, t.type, t.level, t.xp, t.current_hp,
             false, 0, true, false, 0, 0));
     }
 
@@ -531,7 +537,9 @@ void BattleSim::updateTimersAndStatuses() {
                 for (auto& tgt : units_) {
                     if (tgt.team != u.team && tgt.alive && tgt.deployed) {
                         if (distSqPointMt(u.x_mt, u.y_mt, tgt.x_mt, tgt.y_mt) <= r2) {
-                            applyDamageToUnit(tgt, rawSlam, rawSlam, &u, false);
+                            const int32_t slamDmg = static_cast<int32_t>(std::max<int64_t>(
+                                1, mul_bp(rawSlam, 10000 - tgt.armor_bp)));
+                            applyDamageToUnit(tgt, slamDmg, rawSlam, &u, false);
                             slammed = true;
                         }
                     }
@@ -1043,6 +1051,7 @@ void BattleSim::applyDamageToUnit(BattleUnitEntity& target,
         }
     }
 
+    const bool wasAlive = (target.hp > 0);
     const int32_t actualDealt = std::min(target.hp, finalDmg);
     target.hp -= actualDealt;
     emitFx(2, target.x_mt, target.y_mt, 4);
@@ -1058,7 +1067,7 @@ void BattleSim::applyDamageToUnit(BattleUnitEntity& target,
             static_cast<int64_t>(actualDealt) * 1000LL,
             config_.constants().xp_dmg_bp);
     }
-    if (attacker && attacker->is_player_owned && target.hp <= 0) {
+    if (attacker && attacker->is_player_owned && wasAlive && target.hp <= 0) {
         attacker->milli_xp += mul_bp(
             static_cast<int64_t>(config_.constants().xp_kill_base) * 1000LL * target.level,
             target.xp_tier_mult_bp);
@@ -1455,9 +1464,12 @@ void BattleSim::finalizeOutcome(BattleOutcome res, std::vector<BattleEvent>& out
     if (outcome_ != BattleOutcome::Running) return;
     outcome_ = res;
 
-    // Survival XP (SPEC §21.6)
-    const bool win = (res == BattleOutcome::Victory);
+    // Survival XP & UNIT_LEVEL_UP checks (SPEC §21.6, §28.3)
+    const bool win = (setup_.mode == BattleMode::Raid) ? (res == BattleOutcome::Victory) : (stars() >= 1);
     const int32_t winMultBp = win ? config_.constants().xp_win_mult_bp : config_.constants().xp_retreat_mult_bp;
+    const int32_t maxUnitLv = config_.thLimit(setup_.town_hall_level).max_unit_lv;
+    const int64_t maxXp = config_.cumulativeXpForLevel(maxUnitLv);
+
     for (auto& u : units_) {
         if (!u.is_player_owned) continue;
         if (u.alive && u.deployed) {
@@ -1469,6 +1481,22 @@ void BattleSim::finalizeOutcome(BattleOutcome res, std::vector<BattleEvent>& out
         }
         if (u.is_hero) {
             u.milli_xp = mul_bp(u.milli_xp, config_.hero().xp_mult_bp);
+        }
+        if (u.deployed) {
+            const int64_t xpGain = div_rnd(u.milli_xp, 1000);
+            const int64_t totalXp = std::min(maxXp, u.start_xp + xpGain);
+            int32_t lv = u.level;
+            while (lv < maxUnitLv && totalXp >= config_.cumulativeXpForLevel(lv + 1)) {
+                ++lv;
+            }
+            if (lv > u.level) {
+                BattleEvent lup;
+                lup.type = "UNIT_LEVEL_UP";
+                lup.id = u.source_id;
+                lup.level = lv;
+                outEvents.push_back(lup);
+                emitFx(5, u.x_mt, u.y_mt, 20);
+            }
         }
     }
 
@@ -1641,6 +1669,36 @@ bool BattleSim::heroRallyReady() const {
     return false;
 }
 
+bool BattleSim::canDeployUnit(const std::string& unitId, ErrorCode* outErr) const {
+    if (unitId.empty()) {
+        if (outErr) *outErr = ErrorCode::ERR_BAD_PARAMS;
+        return false;
+    }
+    const BattleUnitEntity* match = nullptr;
+    for (const auto& u : units_) {
+        if (u.is_player_owned && u.source_id == unitId) {
+            match = &u;
+            break;
+        }
+    }
+    if (!match) {
+        if (outErr) *outErr = ErrorCode::ERR_NOT_FOUND;
+        return false;
+    }
+    if (match->deployed) {
+        if (outErr) *outErr = ErrorCode::ERR_WRONG_STATE;
+        return false;
+    }
+    for (const auto& c : queued_commands_) {
+        if (c.type == BattleCommand::Type::DeployUnit && c.unit_id == unitId) {
+            if (outErr) *outErr = ErrorCode::ERR_WRONG_STATE;
+            return false;
+        }
+    }
+    if (outErr) *outErr = ErrorCode::OK;
+    return true;
+}
+
 bool BattleSim::heroAlive() const {
     for (const auto& u : units_) {
         if (u.is_hero && u.team == 0 && u.alive && u.deployed) {
@@ -1691,6 +1749,8 @@ BattleResult BattleSim::buildResult(const GameState& homeState, const GameConfig
     res.wave_number = setup_.wave_number;
     res.is_boss_wave = setup_.is_boss_wave;
     res.call_early = setup_.call_early;
+    res.campaign_level_id = setup_.campaign_level_id;
+    res.now_epoch_ms = setup_.now_epoch_ms;
     res.state_hash = stateHash();
 
     if (setup_.mode == BattleMode::Raid) {
@@ -1727,11 +1787,21 @@ BattleResult BattleSim::buildResult(const GameState& homeState, const GameConfig
             res.plunder_lost.food = plunderFor(homeState.resources.food_milli, foodHr);
             res.plunder_lost.gold = 0;  // Never Gold (SPEC §22.7)
         }
+    } else if (setup_.mode == BattleMode::Campaign) {
+        if (const CampaignLevelDef* lvDef = config.findCampaignLevel(setup_.campaign_level_id)) {
+            const CampaignLootOutcome lo =
+                CampaignRules::lootFor(homeState, config, *lvDef, res.stars, setup_.now_epoch_ms);
+            res.loot_gained = lo.loot;
+            res.is_replay = lo.is_replay;
+            res.new_claimed_pct = lo.new_claimed_pct;
+            res.fatigue_bp = lo.fatigue_bp;
+        }
     }
 
     const int32_t maxUnitLv = config.thLimit(homeState.town_hall_level).max_unit_lv;
+    const int64_t maxXp = config.cumulativeXpForLevel(maxUnitLv);
     for (const auto& u : units_) {
-        if (!u.is_player_owned) continue;
+        if (!u.is_player_owned || !u.deployed) continue;
         UnitBattleFate f;
         f.id = u.source_id;
         f.type = u.type;
@@ -1741,8 +1811,10 @@ BattleResult BattleSim::buildResult(const GameState& homeState, const GameConfig
         f.final_hp = u.alive ? u.hp : 0;
         f.max_hp = u.max_hp;
         f.survived = u.alive;
+        f.permanently_lost = (!u.alive && !u.is_hero && setup_.mode != BattleMode::Raid);
+        f.returning = (u.alive && !u.is_hero && setup_.mode != BattleMode::Raid);
 
-        int64_t startXp = 0;
+        int64_t startXp = u.start_xp;
         if (u.is_hero) {
             startXp = homeState.army.hero.xp;
         } else {
@@ -1753,12 +1825,14 @@ BattleResult BattleSim::buildResult(const GameState& homeState, const GameConfig
                 }
             }
         }
-        const int64_t maxXp = config.cumulativeXpForLevel(maxUnitLv);
         const int64_t totalXp = std::min(maxXp, startXp + f.xp_gained);
         int32_t lv = u.level;
         while (lv < maxUnitLv && totalXp >= config.cumulativeXpForLevel(lv + 1)) {
             ++lv;
         }
+        f.start_xp = startXp;
+        f.final_xp = totalXp;
+        f.next_level_xp = (lv < maxUnitLv) ? config.cumulativeXpForLevel(lv + 1) : maxXp;
         f.final_level = lv;
         res.unit_fates.push_back(f);
     }
@@ -1825,7 +1899,13 @@ void BattleSim::applyResultToGameState(GameState& state,
                 t.level += 1;
             }
             const int32_t newMaxHp = config.scaledUnitHp(t.type, t.level);
-            if (!fate.survived) {
+            if (result.mode != BattleMode::Raid) {
+                // Surviving offensive troops march back for 30s before healing/stationed (SPEC §20.5)
+                t.current_hp = std::min(fate.final_hp, newMaxHp);
+                t.state = "returning";
+                t.heal_remaining_ms = static_cast<int64_t>(config.constants().march_back_sec) * 1000LL;
+                t.heal_blocked = false;
+            } else if (!fate.survived) {
                 // Raid KO'd defenders revive 100% under §20.6 healing rule
                 t.current_hp = 0;
                 Army::startHealing(state, config, t.id);
@@ -1842,6 +1922,16 @@ void BattleSim::applyResultToGameState(GameState& state,
         }
     }
 
+    // Any troops/hero still flagged "away" that were never deployed return cleanly
+    if (state.army.hero.state == "away") {
+        state.army.hero.state = "stationed";
+    }
+    for (auto& t : state.army.troops) {
+        if (t.state == "away") {
+            t.state = "stationed";
+        }
+    }
+
     if (result.mode == BattleMode::Raid) {
         // Post-raid 100% auto-repair; Ancient Gold Mine leaves damaged (SPEC §22.7)
         for (auto& b : state.buildings) {
@@ -1853,6 +1943,15 @@ void BattleSim::applyResultToGameState(GameState& state,
         state.raid_state.state = "countdown";
         state.raid_state.seconds_until_next_raid = config.constants().raid_interval_sec;
         state.raid_state.is_boss_wave_next = (state.raid_state.wave_number % 5 == 0);
+    } else if (result.mode == BattleMode::Campaign) {
+        if (const CampaignLevelDef* lvDef = config.findCampaignLevel(result.campaign_level_id)) {
+            CampaignLootOutcome lo;
+            lo.loot = result.loot_gained;
+            lo.is_replay = result.is_replay;
+            lo.new_claimed_pct = result.new_claimed_pct;
+            lo.fatigue_bp = result.fatigue_bp;
+            CampaignRules::recordOutcome(state, *lvDef, result.stars, lo, result.now_epoch_ms);
+        }
     }
 }
 

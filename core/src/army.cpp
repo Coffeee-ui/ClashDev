@@ -401,7 +401,7 @@ std::vector<ArmyEvent> Army::tickHealing(GameState& state,
                                          int64_t dtMs,
                                          bool allowHeroRecovery) {
     std::vector<ArmyEvent> events;
-    if (dtMs <= 0) {
+    if (dtMs < 0) {
         return events;
     }
 
@@ -412,6 +412,40 @@ std::vector<ArmyEvent> Army::tickHealing(GameState& state,
     std::sort(indices.begin(), indices.end(), [&](size_t a, size_t b) {
         return entityOrderKey(state.army.troops[a].id) < entityOrderKey(state.army.troops[b].id);
     });
+
+    if (dtMs > 0) {
+        // Advance returning survivors (30s march_back_sec) into healing/stationed in ascending unit id order (SPEC §20.5)
+        for (size_t idx : indices) {
+            TroopState& t = state.army.troops[idx];
+            if (t.state == "returning") {
+                const int64_t prevRem = t.heal_remaining_ms;
+                if (dtMs >= prevRem) {
+                    const int64_t leftover = dtMs - prevRem;
+                    const int32_t maxHp = config.scaledUnitHp(t.type, t.level);
+                    if (t.current_hp >= maxHp) {
+                        t.current_hp = maxHp;
+                        t.state = "stationed";
+                        t.heal_remaining_ms = 0;
+                        t.heal_blocked = false;
+                        events.push_back(ArmyEvent{"HEAL_DONE", t.id, t.level});
+                    } else {
+                        Army::startHealing(state, config, t.id);
+                        if (!t.heal_blocked && leftover > 0) {
+                            t.heal_remaining_ms = std::max<int64_t>(0, t.heal_remaining_ms - leftover);
+                            if (t.heal_remaining_ms == 0) {
+                                t.state = "stationed";
+                                t.current_hp = maxHp;
+                                t.heal_blocked = false;
+                                events.push_back(ArmyEvent{"HEAL_DONE", t.id, t.level});
+                            }
+                        }
+                    }
+                } else {
+                    t.heal_remaining_ms -= dtMs;
+                }
+            }
+        }
+    }
 
     // Unblock heal_blocked units in ascending unit id order as soon as Food suffices (SPEC §20.6)
     for (size_t idx : indices) {
@@ -427,6 +461,10 @@ std::vector<ArmyEvent> Army::tickHealing(GameState& state,
                 t.heal_blocked = false;
             }
         }
+    }
+
+    if (dtMs == 0) {
+        return events;
     }
 
     // Advance healing timers in parallel
@@ -470,7 +508,7 @@ int64_t Army::nextEventSec(const GameState& state) {
         }
     }
     for (const auto& t : state.army.troops) {
-        if (t.state == "healing" && !t.heal_blocked) {
+        if ((t.state == "healing" && !t.heal_blocked) || t.state == "returning") {
             consider(t.heal_remaining_ms);
         }
     }

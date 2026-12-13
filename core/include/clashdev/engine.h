@@ -54,6 +54,7 @@ private:
     Result cmdUpgradeWorker(const std::string& workerId);
     Result cmdSetSetting(const std::string& key, const std::string& valueJson);
     Result startRaid(bool callEarly);
+    Result startCampaign(int32_t levelId, int64_t epochMs);
 
     void advanceWorkerUpgrades(int64_t dtMs, std::vector<std::string>& outCompletedWorkers);
 
