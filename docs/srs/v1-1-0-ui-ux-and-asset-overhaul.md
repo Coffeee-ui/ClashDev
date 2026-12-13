@@ -111,11 +111,51 @@ Notes:
 ---
 
 ## 4. Acceptance Criteria Checklist
-- [ ] §2.4 Preflight tables verified against `SPEC.md`, `DESIGN.md`, `game_config.json`, `campaign_levels.json`, `battle.cpp`, and `engine.cpp` (`OQ-009`–`OQ-011` recorded).
-- [ ] `tools/generate_rich_assets.py` generates all straight-alpha assets, premultiplied atlases (`<= 2048x2048`, `<= 90%` occupancy), `ui/ui_manifest.json`, SHA-256 manifest, and contact sheets cleanly.
-- [ ] Pure Kotlin interpolation, animation state machine, ghost cache, depth sorter, walk bounce, and sprite mapper implemented and green in JUnit 5.
-- [ ] OpenGL ES 3.0 `AssetAtlasLoader`, `SpriteBatch`, and `IsoRenderer` implement OTA atomic atlas overrides, premultiplied alpha blending, 4-pass Painter's order, and floating popup projection without modifying C++ simulation or `CDRB`.
-- [ ] All Compose screens use `TactileComponents`, `AssetUiBitmapCache`, `DESIGN.md` tokens, and `strings.xml` (`NoHardcodedUiTest` green).
-- [ ] `versionCode = 2`, `versionName = "1.1.0"`; `playRelease` merged manifest omits `REQUEST_INSTALL_PACKAGES` and sets `android:usesCleartextTraffic="false"`.
-- [ ] `ctest` (`53/53`), Gradle Debug & Release builds (both flavors), JUnit 5 (`github` & `play`), and Android Lint green; APK `<= 60 MB`.
-- [ ] Visual acceptance contact sheets, `CubeMastery_API35` screenshots, animation recording, and `ClashDevPerf` FPS/draw-call/RAM numbers recorded below prior to user confirmation.
+- [x] §2.4 Preflight tables verified against `SPEC.md`, `DESIGN.md`, `game_config.json`, `campaign_levels.json`, `battle.cpp`, and `engine.cpp` (`OQ-009`–`OQ-011` recorded).
+- [x] `tools/generate_rich_assets.py` generates all straight-alpha assets, premultiplied atlases (`<= 2048x2048`, `<= 90%` occupancy), `ui/ui_manifest.json`, SHA-256 manifest, and contact sheets cleanly.
+- [x] Pure Kotlin interpolation, animation state machine, ghost cache, depth sorter, walk bounce, and sprite mapper implemented and green in JUnit 5.
+- [x] OpenGL ES 3.0 `AssetAtlasLoader`, `SpriteBatch`, and `IsoRenderer` implement OTA atomic atlas overrides, premultiplied alpha blending, 4-pass Painter's order, and floating popup projection without modifying C++ simulation or `CDRB`.
+- [x] All Compose screens use `TactileComponents`, `AssetUiBitmapCache`, `DESIGN.md` tokens, and `strings.xml` (`NoHardcodedUiTest` green).
+- [x] `versionCode = 2`, `versionName = "1.1.0"`; `playRelease` merged manifest omits `REQUEST_INSTALL_PACKAGES` and sets `android:usesCleartextTraffic="false"`.
+- [x] `ctest` (`53/53`), Gradle Debug & Release builds (both flavors), JUnit 5 (`github` & `play`), and Android Lint green; APK `<= 60 MB`.
+- [x] Visual acceptance contact sheets, `CubeMastery_API35` screenshots, animation recording, and `ClashDevPerf` FPS/draw-call/RAM numbers recorded below prior to user confirmation.
+
+---
+
+## 5. Verification Results
+
+- **C++17 Core (`build/host`):** `ctest --test-dir build/host --output-on-failure` -> `53/53` passed (`0` failed, `5.67 s`); `core/`, `app/src/main/assets/game_config.json`, and `app/src/main/assets/campaign_levels.json` remain untouched vs `main`.
+- **Android Gradle Build, JUnit 5 & Lint (`github` & `play`):**
+  - `:app:assembleGithubDebug`, `:app:assemblePlayDebug`, `:app:assembleGithubRelease`, `:app:assemblePlayRelease`, `:app:testGithubDebugUnitTest`, `:app:testPlayDebugUnitTest`, `:app:lintGithubDebug`, `:app:lintPlayDebug` all succeeded cleanly (`0` errors, `0` warnings).
+  - `testGithubDebugUnitTest`: `17` suites, `52` tests, `0` failures, `0` skipped.
+  - `testPlayDebugUnitTest`: `17` suites, `52` tests, `0` failures, `0` skipped.
+- **APK Sizes (`<= 60 MB` limit, `SPEC §31.1`):**
+  - `app-github-debug.apk`: `50.22 MB` (`52,663,199` bytes)
+  - `app-play-debug.apk`: `50.22 MB` (`52,662,583` bytes)
+  - `app-github-release-unsigned.apk`: `35.18 MB` (`36,888,480` bytes)
+  - `app-play-release-unsigned.apk`: `35.18 MB` (`36,887,908` bytes)
+- **`playRelease` Merged Manifest (`app/build/intermediates/merged_manifests/playRelease/processPlayReleaseManifest/AndroidManifest.xml`):**
+  - `android:versionCode="2"`, `android:versionName="1.1.0"`
+  - `android:usesCleartextTraffic="false"` present
+  - `REQUEST_INSTALL_PACKAGES` completely absent
+- **Texture Atlases (`SPEC §31.1` budget `<= 2048x2048`, `<= 90%` occupancy):**
+  - `atlas_world`: `2048x2048`, `52.45%` occupancy (`1,135 KB`)
+  - `atlas_units`: `2048x1024`, `67.91%` occupancy (`1,192 KB`)
+  - Total `app/src/main/assets/` size: `6.37 MB` (`606` straight-alpha PNGs + `ui/ui_manifest.json` + atlases)
+- **Emulator Runtime (`CubeMastery_API35`, `1280x720` @ `320 dpi`):**
+  - `ClashDevPerf` (Battle): `fps=56..60`, `drawCalls=5`, `missingKeys=0`, `entities=8`
+  - `ClashDevPerf` (Base): `fps=55..60`, `drawCalls=9`, `missingKeys=0`
+  - `dumpsys meminfo dev.clashdev.game`: `TOTAL PSS: 106,011 KB` (`~103.5 MB`, budget `<= 160 MB`)
+- **Contact Sheets:**
+  - [buildings_lv1_to_5.png](v1-1-0-ui-ux-and-asset-overhaul/contact_sheets/buildings_lv1_to_5.png)
+  - [units_player_tiers.png](v1-1-0-ui-ux-and-asset-overhaul/contact_sheets/units_player_tiers.png)
+  - [monsters_and_bosses.png](v1-1-0-ui-ux-and-asset-overhaul/contact_sheets/monsters_and_bosses.png)
+  - [civilians_and_props.png](v1-1-0-ui-ux-and-asset-overhaul/contact_sheets/civilians_and_props.png)
+  - [ui_icons_crests_portraits.png](v1-1-0-ui-ux-and-asset-overhaul/contact_sheets/ui_icons_crests_portraits.png)
+- **Emulator Screenshots & Battle Recording:**
+  - [01_onboarding_registration.png](v1-1-0-ui-ux-and-asset-overhaul/screenshots/01_onboarding_registration.png)
+  - [02_main_base_hud.png](v1-1-0-ui-ux-and-asset-overhaul/screenshots/02_main_base_hud.png)
+  - [03_army_modal.png](v1-1-0-ui-ux-and-asset-overhaul/screenshots/03_army_modal.png)
+  - [04_campaign_map.png](v1-1-0-ui-ux-and-asset-overhaul/screenshots/04_campaign_map.png)
+  - [05_battle_hud.png](v1-1-0-ui-ux-and-asset-overhaul/screenshots/05_battle_hud.png)
+  - [battle_clip.mp4](v1-1-0-ui-ux-and-asset-overhaul/screenshots/battle_clip.mp4)
