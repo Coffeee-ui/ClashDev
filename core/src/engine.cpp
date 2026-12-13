@@ -1,9 +1,12 @@
 #include <clashdev/engine.h>
+#include <clashdev/army.h>
+#include <clashdev/battle.h>
 #include <clashdev/builder_queue.h>
 #include <clashdev/economy.h>
 #include <clashdev/math.h>
 #include <clashdev/offline.h>
 #include <clashdev/save_codec.h>
+#include <clashdev/wave_director.h>
 
 #include <algorithm>
 #include <cstring>
@@ -172,6 +175,9 @@ nlohmann::json summaryToJson(const OfflineSummary& s) {
 }  // namespace
 
 Engine::Engine(GameConfig config) : config_(std::move(config)) {}
+Engine::~Engine() = default;
+Engine::Engine(Engine&&) noexcept = default;
+Engine& Engine::operator=(Engine&&) noexcept = default;
 
 Engine::Result Engine::makeResult(ErrorCode code, const std::string& dataJson) const {
     Result r;
@@ -340,7 +346,115 @@ Engine::Result Engine::execute(const std::string& cmdJson) {
         if (target == "project") {
             return makeResult(BuilderQueue::finishNow(state_, config_, j["id"].get<std::string>()));
         }
+        if (target == "training") {
+            int32_t goldSpent = 0;
+            const ErrorCode err = Army::finishTrainNow(state_, config_, j["id"].get<std::string>(), &goldSpent);
+            return makeResult(err, err == ErrorCode::OK ? nlohmann::json{{"gold_spent", goldSpent}}.dump() : "{}");
+        }
+        if (target == "hero_recovery") {
+            int32_t goldSpent = 0;
+            const ErrorCode err = Army::finishHeroRecoveryNow(state_, config_, &goldSpent);
+            return makeResult(err, err == ErrorCode::OK ? nlohmann::json{{"gold_spent", goldSpent}}.dump() : "{}");
+        }
         return makeResult(ErrorCode::ERR_BAD_PARAMS);
+    }
+
+    if (cmd == "TRAIN_UNIT") {
+        if (!j.contains("type") || !j["type"].is_string() ||
+            !j.contains("count") || !j["count"].is_number_integer()) {
+            return makeResult(ErrorCode::ERR_BAD_PARAMS);
+        }
+        std::vector<std::string> qIds;
+        const ErrorCode err = Army::train(
+            state_, config_, j["type"].get<std::string>(), j["count"].get<int32_t>(), &qIds);
+        return makeResult(err, err == ErrorCode::OK ? nlohmann::json{{"queue_ids", qIds}}.dump() : "{}");
+    }
+
+    if (cmd == "CANCEL_TRAIN") {
+        if (!j.contains("queue_id") || !j["queue_id"].is_string()) {
+            return makeResult(ErrorCode::ERR_BAD_PARAMS);
+        }
+        ResourceBundle refund;
+        const ErrorCode err = Army::cancelTrain(state_, config_, j["queue_id"].get<std::string>(), &refund);
+        return makeResult(err);
+    }
+
+    if (cmd == "TRAIN_HERO_GOLD") {
+        if (!j.contains("gold") || !j["gold"].is_number_integer()) {
+            return makeResult(ErrorCode::ERR_BAD_PARAMS);
+        }
+        int32_t ups = 0;
+        const ErrorCode err = Army::trainHeroGold(state_, config_, j["gold"].get<int64_t>(), &ups);
+        return makeResult(err, err == ErrorCode::OK ? nlohmann::json{
+            {"level", state_.army.hero.level},
+            {"xp", state_.army.hero.xp},
+            {"level_ups", ups}
+        }.dump() : "{}");
+    }
+
+    if (cmd == "CALL_RAID_EARLY") {
+        return startRaid(true);
+    }
+
+    if (cmd == "START_RAID") {
+        return startRaid(false);
+    }
+
+    if (cmd == "DEPLOY_UNIT") {
+        if (!battle_ || battle_->isEnded()) {
+            return makeResult(ErrorCode::ERR_WRONG_STATE);
+        }
+        if (!j.contains("unit_id") || !j["unit_id"].is_string() ||
+            !j.contains("x_mt") || !j["x_mt"].is_number_integer() ||
+            !j.contains("y_mt") || !j["y_mt"].is_number_integer()) {
+            return makeResult(ErrorCode::ERR_BAD_PARAMS);
+        }
+        const int32_t xMt = j["x_mt"].get<int32_t>();
+        const int32_t yMt = j["y_mt"].get<int32_t>();
+        const int32_t tx = xMt / 1000;
+        const int32_t ty = yMt / 1000;
+        const int32_t edgeDist = std::min(std::min(tx, ty), std::min(39 - tx, 39 - ty));
+        if (!config_.isWalkableTile(tx, ty) || edgeDist > 1) {
+            return makeResult(ErrorCode::ERR_BAD_TERRAIN);
+        }
+        battle_->command(BattleCommand{
+            BattleCommand::Type::DeployUnit, j["unit_id"].get<std::string>(), xMt, yMt, -1});
+        return makeResult(ErrorCode::OK);
+    }
+
+    if (cmd == "USE_HERO_RALLY") {
+        if (!battle_ || battle_->isEnded()) {
+            return makeResult(ErrorCode::ERR_WRONG_STATE);
+        }
+        if (!battle_->heroAlive()) {
+            return makeResult(ErrorCode::ERR_WRONG_STATE);
+        }
+        if (!battle_->heroRallyReady()) {
+            return makeResult(ErrorCode::ERR_COOLDOWN);
+        }
+        battle_->command(BattleCommand{BattleCommand::Type::UseHeroRally, "", 0, 0, -1});
+        return makeResult(ErrorCode::OK);
+    }
+
+    if (cmd == "RETREAT") {
+        if (!battle_ || battle_->isEnded()) {
+            return makeResult(ErrorCode::ERR_WRONG_STATE);
+        }
+        battle_->command(BattleCommand{BattleCommand::Type::Retreat, "", 0, 0, -1});
+        // Apply retreat command immediately so battleResult() is ready right away
+        battle_->step();
+        return makeResult(ErrorCode::OK);
+    }
+
+    if (cmd == "COMMIT_BATTLE") {
+        if (!battle_ || !battle_->isEnded()) {
+            return makeResult(ErrorCode::ERR_WRONG_STATE);
+        }
+        const BattleResult res = battle_->buildResult(state_, config_);
+        BattleSim::applyResultToGameState(state_, config_, res);
+        const std::string resStr = battleResult();
+        battle_.reset();
+        return makeResult(ErrorCode::OK, resStr);
     }
 
     if (cmd == "HIRE_WORKER") {
@@ -690,6 +804,16 @@ std::string Engine::advance(int64_t dtMs) {
             events.push_back({{"type", ev.type}, {"id", ev.id}});
         }
 
+        const auto tEvents = Army::tickTraining(state_, config_, stepMs);
+        for (const auto& ev : tEvents) {
+            events.push_back({{"type", ev.type}, {"id", ev.id}});
+        }
+
+        const auto hEvents = Army::tickHealing(state_, config_, stepMs, true);
+        for (const auto& ev : hEvents) {
+            events.push_back({{"type", ev.type}, {"id", ev.id}});
+        }
+
         std::vector<std::string> doneWorkers;
         advanceWorkerUpgrades(stepMs, doneWorkers);
         for (const auto& wid : doneWorkers) {
@@ -760,9 +884,206 @@ std::string Engine::query(const std::string& name, const std::string& argsJson) 
                 {"state", state_.raid_state.state},
                 {"wave_number", state_.raid_state.wave_number},
                 {"seconds_until_next_raid", state_.raid_state.seconds_until_next_raid},
-                {"is_boss_wave_next", state_.raid_state.is_boss_wave_next}
-            }}
+                {"is_boss_wave_next", state_.raid_state.is_boss_wave_next},
+                {"bds", bds(state_, config_)},
+                {"can_call_early",
+                 state_.raid_state.state == "countdown" &&
+                 state_.raid_state.seconds_until_next_raid <=
+                     (config_.constants().raid_interval_sec - config_.constants().call_early_after_sec)},
+                {"grace_sec", config_.constants().raid_grace_after_modal_sec}
+            }},
+            {"army", {
+                {"housing_used", Army::housingUsed(state_, config_)},
+                {"housing_max", Army::housingMax(state_, config_)},
+                {"hero_level", state_.army.hero.level},
+                {"hero_state", state_.army.hero.state}
+            }},
+            {"battle", battle_ ? nlohmann::json{
+                {"active", true},
+                {"ended", battle_->isEnded()},
+                {"battle_id", battle_->setup().battle_id},
+                {"mode", "raid"},
+                {"tick", battle_->tick()},
+                {"time_remaining_sec", battle_->timeRemainingSec()},
+                {"destruction_pct", battle_->destructionPct()},
+                {"stars", battle_->stars()},
+                {"wave_number", battle_->setup().wave_number},
+                {"is_boss_wave", battle_->setup().is_boss_wave},
+                {"hero_alive", battle_->heroAlive()},
+                {"hero_rally_ready", battle_->heroRallyReady()},
+                {"hero_rally_cd_sec", battle_->heroRallyCdSec()}
+            } : nlohmann::json(nullptr)}
         }.dump();
+    }
+
+    if (name == "hero") {
+        const HeroState& h = state_.army.hero;
+        const int32_t maxLv = config_.thLimit(state_.town_hall_level).max_unit_lv;
+        const int64_t nextThreshold = (h.level < maxLv)
+                                          ? config_.cumulativeXpForLevel(h.level + 1)
+                                          : config_.cumulativeXpForLevel(maxLv);
+        const int32_t recSec = static_cast<int32_t>(ceil_div(h.recovery_remaining_ms, 1000));
+        const int32_t finishGold = (h.state == "recovering" && h.recovery_remaining_ms > 0)
+                                       ? Army::heroRecoveryGoldCost(h.recovery_remaining_ms, config_)
+                                       : 0;
+        return nlohmann::json{
+            {"id", h.id},
+            {"level", h.level},
+            {"max_lv", maxLv},
+            {"xp", h.xp},
+            {"xp_next_threshold", nextThreshold},
+            {"current_hp", h.current_hp},
+            {"max_hp", config_.scaledHeroHp(h.level)},
+            {"dmg", config_.scaledHeroDmg(h.level)},
+            {"state", h.state},
+            {"recovery_remaining_ms", h.recovery_remaining_ms},
+            {"recovery_remaining_sec", recSec},
+            {"recovery_finish_gold", finishGold},
+            {"gold_to_xp", config_.hero().gold_to_xp},
+            {"can_train_gold", (h.level < maxLv || h.xp < nextThreshold) && (state_.resources.gold_milli >= 1000)}
+        }.dump();
+    }
+
+    if (name == "army") {
+        const int32_t maxLv = config_.thLimit(state_.town_hall_level).max_unit_lv;
+        nlohmann::json troopsArr = nlohmann::json::array();
+        for (const auto& t : state_.army.troops) {
+            const int32_t maxHp = config_.scaledUnitHp(t.type, t.level);
+            const int32_t dmg = config_.scaledUnitDmg(t.type, t.level);
+            const int64_t nextXp = (t.level < maxLv)
+                                       ? config_.cumulativeXpForLevel(t.level + 1)
+                                       : config_.cumulativeXpForLevel(maxLv);
+            troopsArr.push_back({
+                {"id", t.id},
+                {"type", t.type},
+                {"type_id", config_.findUnit(t.type) ? config_.findUnit(t.type)->type_id : 0},
+                {"level", t.level},
+                {"xp", t.xp},
+                {"xp_next_threshold", nextXp},
+                {"current_hp", t.current_hp},
+                {"max_hp", maxHp},
+                {"dmg", dmg},
+                {"state", t.state},
+                {"heal_remaining_ms", t.heal_remaining_ms},
+                {"heal_remaining_sec", static_cast<int32_t>(ceil_div(t.heal_remaining_ms, 1000))},
+                {"heal_blocked", t.heal_blocked}
+            });
+        }
+        return nlohmann::json{
+            {"housing_used", Army::housingUsed(state_, config_)},
+            {"housing_max", Army::housingMax(state_, config_)},
+            {"max_unit_lv", maxLv},
+            {"max_barracks_lv", Army::maxBarracksLevel(state_)},
+            {"bds", bds(state_, config_)},
+            {"hero", nlohmann::json::parse(query("hero", "{}"), nullptr, false)},
+            {"troops", troopsArr}
+        }.dump();
+    }
+
+    if (name == "barracks") {
+        const int32_t maxB = Army::maxBarracksLevel(state_);
+        const int32_t hUsed = Army::housingUsed(state_, config_);
+        const int32_t hMax = Army::housingMax(state_, config_);
+
+        nlohmann::json queuesArr = nlohmann::json::array();
+        std::vector<const Building*> bList;
+        for (const auto& b : state_.buildings) {
+            if (b.type == "barracks" && b.state != "constructing") {
+                bList.push_back(&b);
+            }
+        }
+        std::sort(bList.begin(), bList.end(), [](const Building* a, const Building* b) {
+            return entityOrderKey(a->id) < entityOrderKey(b->id);
+        });
+        int32_t totalFreeSlots = 0;
+        for (const Building* b : bList) {
+            const int32_t cap = config_.constants().barracks_queue_base + b->level;
+            nlohmann::json items = nlohmann::json::array();
+            const auto qIt = state_.barracks_queues.find(b->id);
+            int32_t curSize = 0;
+            if (qIt != state_.barracks_queues.end()) {
+                curSize = static_cast<int32_t>(qIt->second.size());
+                for (size_t i = 0; i < qIt->second.size(); ++i) {
+                    const auto& qi = qIt->second[i];
+                    items.push_back({
+                        {"queue_id", qi.queue_id},
+                        {"unit_type", qi.unit_type},
+                        {"remaining_ms", qi.remaining_ms},
+                        {"display_remaining_sec", static_cast<int32_t>(ceil_div(qi.remaining_ms, 1000))},
+                        {"finish_gold", Army::trainGoldCost(qi.remaining_ms, config_)},
+                        {"started", i == 0}
+                    });
+                }
+            }
+            totalFreeSlots += std::max<int32_t>(0, cap - curSize);
+            queuesArr.push_back({
+                {"building_id", b->id},
+                {"level", b->level},
+                {"capacity", cap},
+                {"items", items}
+            });
+        }
+
+        static const char* kUnitOrder[] = {
+            "swordsman", "spearman", "archer", "spartan",
+            "crossbowman", "light_cavalry", "knight", "heavy_cavalry"
+        };
+        nlohmann::json catalog = nlohmann::json::array();
+        for (const char* uName : kUnitOrder) {
+            const UnitDef* u = config_.findUnit(uName);
+            if (!u) continue;
+            const ResourceBundle costB{u->train_cost.wood, u->train_cost.stone, u->train_cost.food, u->train_cost.gold};
+            std::string reason;
+            if (maxB < u->unlock_barracks_lv) {
+                reason = "ERR_LOCKED";
+            } else if (hUsed + u->housing > hMax) {
+                reason = "ERR_HOUSING_FULL";
+            } else if (totalFreeSlots <= 0) {
+                reason = "ERR_QUEUE_FULL";
+            } else if (!canAfford(state_.resources, costB)) {
+                reason = "ERR_INSUFFICIENT_RESOURCES";
+            }
+            catalog.push_back({
+                {"type", u->id},
+                {"type_id", u->type_id},
+                {"unlock_barracks_lv", u->unlock_barracks_lv},
+                {"unlocked", maxB >= u->unlock_barracks_lv},
+                {"housing", u->housing},
+                {"cost", costToJson(u->train_cost)},
+                {"train_time_sec", u->train_time_sec},
+                {"base_hp", u->base_hp},
+                {"base_dmg", u->base_dmg},
+                {"can_train", reason.empty()},
+                {"disabled_reason", reason}
+            });
+        }
+        return nlohmann::json{
+            {"housing_used", hUsed},
+            {"housing_max", hMax},
+            {"max_barracks_lv", maxB},
+            {"queues", queuesArr},
+            {"catalog", catalog}
+        }.dump();
+    }
+
+    if (name == "battle_cards") {
+        nlohmann::json cards = nlohmann::json::array();
+        if (battle_) {
+            std::map<std::pair<std::string, int32_t>, int32_t> counts;
+            for (const auto& u : battle_->units()) {
+                if (u.is_player_owned && !u.deployed) {
+                    counts[{u.type, u.level}] += 1;
+                }
+            }
+            for (const auto& kv : counts) {
+                cards.push_back({
+                    {"type", kv.first.first},
+                    {"level", kv.first.second},
+                    {"remaining", kv.second}
+                });
+            }
+        }
+        return nlohmann::json{{"cards", cards}}.dump();
     }
 
     if (name == "buildings") {
@@ -1217,11 +1538,185 @@ int32_t Engine::loadSave(const std::string& saveJson) {
     tick_accum_ms_ = 0;
     second_accum_ms_ = 0;
     sim_tick_ = 0;
+    battle_.reset();
     BuilderQueue::recomputeOverCap(state_, config_);
     return 0;
 }
 
+Engine::Result Engine::startRaid(bool callEarly) {
+    if (battle_) {
+        return makeResult(ErrorCode::ERR_WRONG_STATE);
+    }
+    if (callEarly) {
+        if (state_.raid_state.state != "countdown") {
+            return makeResult(ErrorCode::ERR_WRONG_STATE);
+        }
+        const int32_t maxRemaining = config_.constants().raid_interval_sec - config_.constants().call_early_after_sec;
+        if (state_.raid_state.seconds_until_next_raid > maxRemaining) {
+            return makeResult(ErrorCode::ERR_COOLDOWN);
+        }
+    } else {
+        if (state_.raid_state.state != "ready") {
+            return makeResult(ErrorCode::ERR_WRONG_STATE);
+        }
+    }
+
+    const int32_t waveNum = state_.raid_state.wave_number;
+    const WaveSpec wave = makeWave(state_, config_, waveNum);
+
+    uint64_t pLow = fnv1a64(state_.meta.player_id);
+    const uint64_t raidSeed = hash64(pLow ^ static_cast<uint64_t>(waveNum));
+
+    BattleSetup setup;
+    setup.battle_id = makeDeterministicUuidV4(hash64(raidSeed ^ static_cast<uint64_t>(sim_tick_)));
+    setup.mode = BattleMode::Raid;
+    setup.seed = raidSeed;
+    setup.difficulty_tier = wave.is_boss_wave ? 2 : 1;
+    setup.duration_cap_sec = config_.constants().raid_duration_cap_sec;
+    setup.wave_number = waveNum;
+    setup.is_boss_wave = wave.is_boss_wave;
+    setup.call_early = callEarly;
+    setup.town_hall_level = state_.town_hall_level;
+    setup.has_terrain_blocks = true;
+
+    for (const auto& b : state_.buildings) {
+        if (b.state == "ruined") continue;
+        BattleBuildingInput bi;
+        bi.id = b.id;
+        bi.type = b.type;
+        bi.level = std::max<int32_t>(1, b.level);
+        bi.grid_x = b.grid_x;
+        bi.grid_y = b.grid_y;
+        bi.max_hp = config_.scaledHp(b.type, bi.level);
+        bi.current_hp = bi.max_hp;
+        setup.defender_buildings.push_back(bi);
+    }
+
+    setup.defender_hero = state_.army.hero;
+    setup.include_defender_hero = (state_.army.hero.state == "stationed");
+    setup.defender_troops = state_.army.troops;
+
+    // Spawn order per SPEC §22.3: boss(es), orc_brute, dire_wolf, goblin_raider, goblin_slinger
+    static const char* kSpawnOrder[] = {
+        "siege_troll", "armored_siege_troll", "flame_siege_troll",
+        "orc_brute", "dire_wolf", "goblin_raider", "goblin_slinger"
+    };
+    Rng spawnRng{raidSeed};
+    const int32_t intervalTicks = std::max<int32_t>(1, config_.constants().wave_spawn_interval_ticks);
+    int32_t monsterIdx = 0;
+
+    for (const char* mType : kSpawnOrder) {
+        for (const auto& g : wave.groups) {
+            if (g.monster_type != mType) continue;
+            for (int32_t c = 0; c < g.count; ++c) {
+                Tile spawnTile{20, 0};
+                if (!wave.spawn_window.empty()) {
+                    const size_t wLen = wave.spawn_window.size();
+                    const size_t tIdx = (static_cast<size_t>(monsterIdx) + spawnRng.range(3)) % wLen;
+                    spawnTile = wave.spawn_window[tIdx];
+                }
+                BattleMonsterSpawn ms;
+                ms.id = "m_" + std::to_string(monsterIdx + 1);
+                ms.type = g.monster_type;
+                ms.level = g.level;
+                ms.x_mt = spawnTile.x * 1000 + 500;
+                ms.y_mt = spawnTile.y * 1000 + 500;
+                ms.spawn_tick = monsterIdx * intervalTicks;
+                ms.is_garrison = false;
+                setup.monster_spawns.push_back(ms);
+                ++monsterIdx;
+            }
+        }
+    }
+
+    battle_ = std::make_unique<BattleSim>(BattleSim::create(config_, setup));
+    state_.raid_state.state = "active";
+
+    return makeResult(ErrorCode::OK, nlohmann::json{
+        {"battle_id", setup.battle_id},
+        {"wave_number", waveNum},
+        {"is_boss_wave", wave.is_boss_wave},
+        {"seed", std::to_string(raidSeed)},
+        {"spawn_edge", std::string(1, wave.spawn_edge)}
+    }.dump());
+}
+
+std::string Engine::battleStep(int32_t ticks) {
+    nlohmann::json out = nlohmann::json::array();
+    if (!battle_ || ticks <= 0) {
+        return out.dump();
+    }
+    for (int32_t i = 0; i < ticks && !battle_->isEnded(); ++i) {
+        const auto evs = battle_->step();
+        for (const auto& ev : evs) {
+            nlohmann::json j = {{"type", ev.type}};
+            if (!ev.id.empty()) j["id"] = ev.id;
+            if (ev.level > 0) j["level"] = ev.level;
+            if (ev.stars > 0) j["stars"] = ev.stars;
+            if (!ev.outcome.empty()) {
+                j["outcome"] = ev.outcome;
+                j["destruction_pct"] = ev.destruction_pct;
+            }
+            out.push_back(j);
+        }
+    }
+    return out.dump();
+}
+
+std::string Engine::battleResult() const {
+    if (!battle_) {
+        return "{}";
+    }
+    const BattleResult r = battle_->buildResult(state_, config_);
+    const char* outStr = (r.outcome == BattleOutcome::Victory) ? "victory"
+                       : (r.outcome == BattleOutcome::Defeat) ? "defeat"
+                       : (r.outcome == BattleOutcome::Retreat) ? "retreat"
+                                                               : "running";
+    nlohmann::json fatesArr = nlohmann::json::array();
+    for (const auto& f : r.unit_fates) {
+        fatesArr.push_back({
+            {"id", f.id},
+            {"type", f.type},
+            {"start_level", f.start_level},
+            {"final_level", f.final_level},
+            {"xp_gained", f.xp_gained},
+            {"final_hp", f.final_hp},
+            {"max_hp", f.max_hp},
+            {"survived", f.survived},
+            {"is_hero", f.is_hero}
+        });
+    }
+    return nlohmann::json{
+        {"battle_id", r.battle_id},
+        {"outcome", outStr},
+        {"ticks", r.ticks},
+        {"destruction_pct", r.destruction_pct},
+        {"stars", r.stars},
+        {"wave_number", r.wave_number},
+        {"is_boss_wave", r.is_boss_wave},
+        {"call_early", r.call_early},
+        {"state_hash", std::to_string(r.state_hash)},
+        {"loot_gained", {
+            {"wood", r.loot_gained.wood},
+            {"stone", r.loot_gained.stone},
+            {"food", r.loot_gained.food},
+            {"gold", r.loot_gained.gold}
+        }},
+        {"plunder_lost", {
+            {"wood", r.plunder_lost.wood},
+            {"stone", r.plunder_lost.stone},
+            {"food", r.plunder_lost.food},
+            {"gold", r.plunder_lost.gold}
+        }},
+        {"unit_fates", fatesArr}
+    }.dump();
+}
+
 void Engine::fillRender(RenderBuffer& buf, const std::string& selectedBuildingId) const {
+    if (battle_) {
+        battle_->fillRender(buf, config_, selectedBuildingId);
+        return;
+    }
     if (!buf.data || buf.capacity < 16u) {
         buf.entity_count = 0;
         return;
@@ -1388,6 +1883,9 @@ void Engine::fillRender(RenderBuffer& buf, const std::string& selectedBuildingId
 }
 
 uint64_t Engine::stateHash() const {
+    if (battle_) {
+        return battle_->stateHash();
+    }
     if (!has_state_) {
         return 0ULL;
     }

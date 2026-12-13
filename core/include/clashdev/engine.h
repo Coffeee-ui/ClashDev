@@ -1,9 +1,11 @@
 #pragma once
 
+#include <clashdev/battle.h>
 #include <clashdev/config.h>
 #include <clashdev/state.h>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 
 namespace clashdev {
@@ -23,11 +25,16 @@ public:
     };
 
     explicit Engine(GameConfig config);
+    ~Engine();
+    Engine(Engine&&) noexcept;
+    Engine& operator=(Engine&&) noexcept;
 
     Result execute(const std::string& cmdJson);
     std::string advance(int64_t dtMs);
     std::string resolveOffline(int64_t sec);
     std::string query(const std::string& name, const std::string& argsJson);
+    std::string battleStep(int32_t ticks);
+    std::string battleResult() const;
     std::string serializeSave();
     int32_t loadSave(const std::string& saveJson);
 
@@ -46,6 +53,7 @@ private:
     Result cmdAssignWorker(const std::string& workerId, const std::string& buildingId);
     Result cmdUpgradeWorker(const std::string& workerId);
     Result cmdSetSetting(const std::string& key, const std::string& valueJson);
+    Result startRaid(bool callEarly);
 
     void advanceWorkerUpgrades(int64_t dtMs, std::vector<std::string>& outCompletedWorkers);
 
@@ -55,6 +63,7 @@ private:
     int64_t tick_accum_ms_ = 0;
     int64_t second_accum_ms_ = 0;
     uint32_t sim_tick_ = 0;
+    std::unique_ptr<BattleSim> battle_;
 };
 
 }  // namespace clashdev

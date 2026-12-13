@@ -185,16 +185,32 @@ Java_dev_clashdev_game_engine_NativeEngine_query(JNIEnv* env,
 JNIEXPORT jstring JNICALL
 Java_dev_clashdev_game_engine_NativeEngine_battleStep(JNIEnv* env,
                                                       jobject /*thiz*/,
-                                                      jlong /*h*/,
-                                                      jint /*ticks*/) {
-    return utf8ToJstring(env, "[]");
+                                                      jlong h,
+                                                      jint ticks) {
+    try {
+        clashdev::Engine* engine = fromHandle(h);
+        if (!engine) {
+            return utf8ToJstring(env, "[]");
+        }
+        return utf8ToJstring(env, engine->battleStep(static_cast<int32_t>(ticks)));
+    } catch (...) {
+        return utf8ToJstring(env, "[]");
+    }
 }
 
 JNIEXPORT jstring JNICALL
 Java_dev_clashdev_game_engine_NativeEngine_battleResult(JNIEnv* env,
                                                         jobject /*thiz*/,
-                                                        jlong /*h*/) {
-    return utf8ToJstring(env, "{}");
+                                                        jlong h) {
+    try {
+        clashdev::Engine* engine = fromHandle(h);
+        if (!engine) {
+            return utf8ToJstring(env, "{}");
+        }
+        return utf8ToJstring(env, engine->battleResult());
+    } catch (...) {
+        return utf8ToJstring(env, "{}");
+    }
 }
 
 JNIEXPORT jbyteArray JNICALL
