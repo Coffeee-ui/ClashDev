@@ -25,6 +25,7 @@ import dev.clashdev.game.lan.LanVisitUiState
 import dev.clashdev.game.ui.components.SmallActionPill
 import dev.clashdev.game.ui.components.StatusBadgePill
 import dev.clashdev.game.ui.components.crestDrawableRes
+import dev.clashdev.game.ui.components.crestLabelRes
 import dev.clashdev.game.ui.theme.ClashDevColors
 import dev.clashdev.game.ui.theme.ClashDevDimens
 import dev.clashdev.game.ui.theme.ClashDevShapes
@@ -70,7 +71,7 @@ fun VisitOverlay(
                     ) {
                         Icon(
                             painter = painterResource(crestDrawableRes(visitState.crestId)),
-                            contentDescription = visitState.crestId,
+                            contentDescription = stringResource(crestLabelRes(visitState.crestId)),
                             tint = ClashDevColors.accentLan,
                             modifier = Modifier.size(ClashDevDimens.iconMd),
                         )

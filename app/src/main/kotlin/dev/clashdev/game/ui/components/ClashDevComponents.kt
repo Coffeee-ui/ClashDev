@@ -337,32 +337,38 @@ fun StatusBadgePill(
     textColor: Color = ClashDevColors.textPrimary,
     onClick: (() -> Unit)? = null,
 ) {
-    Surface(
-        modifier = modifier
-            .height(ClashDevDimens.statusPillHeight)
-            .then(
-                if (onClick != null) {
-                    Modifier.clickable(onClick = onClick)
-                } else {
-                    Modifier
-                },
-            ),
-        shape = ClashDevShapes.pill,
-        color = containerColor,
-        border = BorderStroke(ClashDevDimens.strokeThin, borderColor),
-    ) {
+    val pill: @Composable (Modifier) -> Unit = { m ->
+        Surface(
+            modifier = m.height(ClashDevDimens.statusPillHeight),
+            shape = ClashDevShapes.pill,
+            color = containerColor,
+            border = BorderStroke(ClashDevDimens.strokeThin, borderColor),
+        ) {
+            Box(
+                modifier = Modifier.padding(horizontal = ClashDevDimens.md),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = text,
+                    style = ClashDevTheme.typography.hudCounter,
+                    color = textColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+    if (onClick != null) {
         Box(
-            modifier = Modifier.padding(horizontal = ClashDevDimens.md),
+            modifier = modifier
+                .defaultMinSize(minWidth = ClashDevDimens.minTouchTarget, minHeight = ClashDevDimens.minTouchTarget)
+                .clickable(onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = text,
-                style = ClashDevTheme.typography.hudCounter,
-                color = textColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            pill(Modifier)
         }
+    } else {
+        pill(modifier)
     }
 }
 

@@ -58,6 +58,8 @@ class PlaceholderSprites {
         showDeployBand: Boolean = false,
         dropFeedbacks: List<DropFeedbackMarker> = emptyList(),
         nowMs: Long = 0L,
+        colorblind: Boolean = false,
+        density: Float = 1f,
     ) {
         if (!terrainBuilt && !openGrassOnly) return
         for (y in 0 until 40) {
@@ -93,15 +95,19 @@ class PlaceholderSprites {
             batch.drawLine(rx0, ry0, rx1, ry1, 1f, 0.16f, 0.25f, 0.18f, 0.35f)
         }
 
-        // Pulsing red dashed deploy perimeter line along inner boundary of outer 2-tile band (DESIGN §12)
+        // Pulsing red dashed deploy perimeter line along inner boundary of outer 2-tile band (DESIGN §12, §14)
         if (showDeployBand) {
             val recentInvalid = dropFeedbacks.any { !it.valid && (nowMs - it.createdMs) <= 350L }
-            val alpha = if (recentInvalid) {
+            val alpha = if (recentInvalid || colorblind) {
                 0.98f
             } else {
                 0.55f + 0.30f * sin(nowMs / 240.0).toFloat()
             }
-            val lineW = (if (recentInvalid) 3.5f else 2.2f) * cam.zoom
+            val lineW = when {
+                colorblind -> max(3f * density, (if (recentInvalid) 3.8f else 3.0f) * cam.zoom)
+                recentInvalid -> 3.5f * cam.zoom
+                else -> 2.2f * cam.zoom
+            }
             fun drawDashedTileEdge(x0: Float, y0: Float, x1: Float, y1: Float, steps: Int) {
                 for (s in 0 until steps) {
                     val t0 = s.toFloat() / steps
@@ -110,17 +116,14 @@ class PlaceholderSprites {
                     val ay = y0 + (y1 - y0) * t0
                     val bx = x0 + (x1 - x0) * t1
                     val by = y0 + (y1 - y0) * t1
-                    batch.drawLine(
-                        cam.worldToScreenX(Camera2D.tileToWorldX(ax, ay)),
-                        cam.worldToScreenY(Camera2D.tileToWorldY(ax, ay)),
-                        cam.worldToScreenX(Camera2D.tileToWorldX(bx, by)),
-                        cam.worldToScreenY(Camera2D.tileToWorldY(bx, by)),
-                        lineW,
-                        0.85f,
-                        0.26f,
-                        0.26f,
-                        alpha,
-                    )
+                    val sx0 = cam.worldToScreenX(Camera2D.tileToWorldX(ax, ay))
+                    val sy0 = cam.worldToScreenY(Camera2D.tileToWorldY(ax, ay))
+                    val sx1 = cam.worldToScreenX(Camera2D.tileToWorldX(bx, by))
+                    val sy1 = cam.worldToScreenY(Camera2D.tileToWorldY(bx, by))
+                    if (colorblind) {
+                        batch.drawLine(sx0, sy0, sx1, sy1, lineW + 1.5f * density, 0.98f, 0.98f, 0.98f, alpha)
+                    }
+                    batch.drawLine(sx0, sy0, sx1, sy1, lineW, 0.85f, 0.26f, 0.26f, alpha)
                 }
             }
             drawDashedTileEdge(2f, 2f, 38f, 2f, 24)
@@ -347,15 +350,32 @@ class PlaceholderSprites {
         friendly: Boolean,
         colorblind: Boolean,
     ) {
-        batch.drawRect(centerX - barW * 0.5f - 1f, topY - 1f, barW + 2f, barH + 2f, 0.06f, 0.08f, 0.11f, 0.9f)
         val frac = (hpBp / 10000f).coerceIn(0f, 1f)
+        val x0 = centerX - barW * 0.5f
+        val fillW = barW * frac
+        batch.drawRect(x0 - 1f, topY - 1f, barW + 2f, barH + 2f, 0.06f, 0.08f, 0.11f, 0.9f)
         val (r, g, b) = if (friendly) Triple(0.18f, 0.62f, 0.36f) else Triple(0.85f, 0.26f, 0.26f)
-        batch.drawRect(centerX - barW * 0.5f, topY, barW * frac, barH, r, g, b, 1f)
-        if (colorblind && !friendly && frac > 0f) {
-            val stripeW = (barW * frac * 0.22f).coerceAtLeast(2f)
-            batch.drawRect(centerX - barW * 0.5f, topY, stripeW, barH, 0.96f, 0.96f, 0.96f, 0.78f)
-            if (barW * frac > stripeW * 2.5f) {
-                batch.drawRect(centerX - barW * 0.5f + stripeW * 2f, topY, stripeW, barH, 0.96f, 0.96f, 0.96f, 0.78f)
+        batch.drawRect(x0, topY, fillW, barH, r, g, b, 1f)
+        if (colorblind && !friendly && fillW > 0.5f) {
+            val xEnd = x0 + fillW
+            val stripeW = max(barH * 0.45f, 1.5f)
+            val step = max(barH * 1.35f, 4.0f)
+            var offset = 0f
+            while (offset < fillW + barH) {
+                val t0 = (x0 + offset).coerceIn(x0, xEnd)
+                val t1 = (x0 + offset + stripeW).coerceIn(x0, xEnd)
+                val b0 = (x0 + offset - barH).coerceIn(x0, xEnd)
+                val b1 = (x0 + offset - barH + stripeW).coerceIn(x0, xEnd)
+                if (t1 > t0 || b1 > b0) {
+                    batch.drawQuad(
+                        t0, topY,
+                        t1, topY,
+                        b1, topY + barH,
+                        b0, topY + barH,
+                        0.98f, 0.98f, 0.98f, 0.88f,
+                    )
+                }
+                offset += step
             }
         }
     }
